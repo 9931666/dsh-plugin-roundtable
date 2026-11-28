@@ -50,7 +50,8 @@
     "lib",
     "cordis.patch.yml",
     "release-notes",
-    "README.md"
+    "README.md",
+    "README.zh.md"
   ],
   "dsh": {
     "bundle": {
