@@ -215,13 +215,10 @@ export async function spawnNode(
   // 旧路径保留 persona/toolFilter 的硬限制；新路径把 persona 作为首条 prompt 的
   // 第二段下发（同一份文本），工具边界退化为 persona 里的文字约束。
   const subagents = ctx.subagents as unknown as {
-    startActivation?: (spec: {
-      provider: string
-      label: string
-      request: Record<string, unknown>
-      signal: AbortSignal
-      delivery: 'parent' | 'caller'
-    }) => Promise<{ childId: unknown }>
+    // 0.2.2-rc.5 起 `SubagentActivationSpec` 扁平化：prompt / parent /
+    // agentOptions / maxDepth 直接放在 spec 顶层，不再有 `request` 子对象。
+    // 基线已指向 0.2.2-rc.5，更早的嵌套形状由 peer 区间排除。
+    startActivation?: (spec: Record<string, unknown>) => Promise<{ childId: unknown }>
     startContinuable?: (spec: {
       provider: string
       label: string
@@ -236,7 +233,7 @@ export async function spawnNode(
     const started = await subagents.startActivation({
       provider: config.provider,
       label,
-      request,
+      ...request,
       signal,
       delivery: 'parent',
     })

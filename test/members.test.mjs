@@ -61,10 +61,10 @@ test('新宿主：走 startActivation，persona 并入首条 prompt，delivery=p
 
   assert.equal(node.id, 'child-1', 'childId 必须写回节点')
   assert.equal(captured.spec.delivery, 'parent', '结果要通知主持人（父代理）')
-  assert.equal('persona' in captured.spec.request, false, '新宿主不再接收 persona 字段')
-  assert.equal('toolFilter' in captured.spec.request, false, '新宿主不再接收 toolFilter 字段')
+  assert.equal('persona' in captured.spec, false, '新宿主不再接收 persona 字段')
+  assert.equal('toolFilter' in captured.spec, false, '新宿主不再接收 toolFilter 字段')
 
-  const blocks = captured.spec.request.prompt
+  const blocks = captured.spec.prompt
   assert.equal(blocks.length, 2, '首条 prompt = welcome + persona 两段')
   assert.equal(blocks[0].type, 'text')
   assert.equal(blocks[1].type, 'text')
@@ -118,7 +118,7 @@ async function personaOf(nodePatch) {
   const m = meeting()
   Object.assign(m.nodes[0], nodePatch)
   await spawnNode(ctx, CONFIG, m, m.nodes[0], CAPTAIN, '.roundtable', SIGNAL)
-  return captured.spec.request.prompt[1].text
+  return captured.spec.prompt[1].text
 }
 
 test('expertPrompt 进入 persona：形成「专家补充定位」段并带不可覆盖声明', async () => {
