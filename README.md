@@ -5,7 +5,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.12-blue" alt="v1.0.0-rc.12">
+  <img src="https://img.shields.io/badge/version-v1.0.0--rc.15-blue" alt="v1.0.0-rc.15">
   <img src="https://img.shields.io/badge/host-0.2.2--rc.5-202724" alt="Harness 0.2.2-rc.5">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>

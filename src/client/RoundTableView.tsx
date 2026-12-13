@@ -19,6 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import type { RpcCaller, WireEdge, WireKbListing, WireMeeting, WireNode, WireProviderOption, WireRolePreset, WireRoleSquad } from './wire.ts'
 import { fetchMeetings } from './wire.ts'
+import type { RoundTableKey } from './locales.ts'
+import { hasReasoning, parseSpeech } from './speech.ts'
 import { BRAND_LOGOS } from './brand-logos.generated.ts'
 import styles from './RoundTableView.module.css'
 
@@ -236,6 +238,60 @@ export function sourcePrefix(captainSessionId: string): string {
   return `对话-${captainSessionId.slice(0, 4)}`
 }
 
+/** 账本里一条主张的归类标签（与 host `CLAIM_KIND_LABEL` 语义一致）。 */
+function claimKindLabel(kind: string, translate: (key: RoundTableKey) => string): string {
+  if (kind === 'risk') return translate('claimKindRisk')
+  if (kind === 'question') return translate('claimKindQuestion')
+  return translate('claimKindProposal')
+}
+
+/**
+ * 「思考路径」展开区：把一条发言拆成 状态 / 推理 / 下一步。
+ *
+ * ## 为什么值得单独做一个区块
+ *
+ * 在这场会议里，用户真正想看的是**专家为什么这么说**，而此前界面上只有压缩后的
+ * 结论（`extractCore` 过）。推理过程在进入浏览器之前就被丢掉了 —— 于是
+ * "专家说 X"看得见，"专家凭什么说 X"看不见。
+ *
+ * ## 展示顺序是故意的
+ *
+ * **推理在前、状态在后**：`[当前状态]` 是"它当时在干什么"，是上下文；
+ * 推理是"结论怎么来的"，才是用户要读的东西。把状态放前面会让人先读一段
+ * 无关紧要的进度说明。
+ */
+function SpeechPathView(props: {
+  full: string
+  labels: { reasoning: string; status: string; next: string; unavailable: string }
+}): JSX.Element {
+  const parts = parseSpeech(props.full)
+  if (props.full === '') {
+    return <div className={styles.speechPathEmpty}>{props.labels.unavailable}</div>
+  }
+  return (
+    <div className={styles.speechPath}>
+      {hasReasoning(parts) ? (
+        <div className={styles.speechPathBlock}>
+          <div className={styles.speechPathLabel}>{props.labels.reasoning}</div>
+          <div className={styles.speechPathText}>{parts.reasoning}</div>
+        </div>
+      ) : null}
+      {parts.status !== '' ? (
+        <div className={styles.speechPathBlock}>
+          <div className={styles.speechPathLabel}>{props.labels.status}</div>
+          <div className={styles.speechPathTextMuted}>{parts.status}</div>
+        </div>
+      ) : null}
+      {parts.next !== '' ? (
+        <div className={styles.speechPathBlock}>
+          <div className={styles.speechPathLabel}>{props.labels.next}</div>
+          <div className={styles.speechPathTextMuted}>{parts.next}</div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** 与 host 端 sanitizeKey 一致：把显示名转成会议内稳定的节点 key。 */
 function sanitizeKey(value: string): string {
   const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-').replace(/^-+|-+$/g, '')
@@ -291,6 +347,8 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
   const [kbListing, setKbListing] = useState<WireKbListing | null>(null)
   const [kbContentChanged, setKbContentChanged] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
+  /** 当前展开了「思考路径」的那条发言 id（同时只展开一条，避免右栏被撑爆）。 */
+  const [expandedSpeech, setExpandedSpeech] = useState<string | undefined>(undefined)
   const reviewAutoShown = useRef<string | null>(null)
   // C2 驳回必填理由：当前正在填写驳回理由的观点 id（null = 无进行中的驳回输入）。
   const [rejectingId, setRejectingId] = useState<string | null>(null)
@@ -418,7 +476,11 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
     let timer: number | undefined
     const schedule = (): void => {
       const failures = failStreak.current
-      const delay = failures >= 5 ? 15000 : failures >= 3 ? 5000 : 1000
+      // 页面在后台时不必维持 1s：标签页看不见，快照再新也没人看。
+      // 降到 15s（不是停表）是为了回到前台时数据**已经接近最新**，
+      // 而不是先看到一分钟前一帧。恢复可见时立即补拉一次。
+      const base = document.visibilityState === 'hidden' ? 15000 : 1000
+      const delay = failures >= 5 ? 15000 : failures >= 3 ? 5000 : base
       timer = window.setTimeout(() => { void tick() }, delay)
     }
     const tick = async (): Promise<void> => {
@@ -437,9 +499,17 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
         if (alive) schedule()
       }
     }
+    // 可见性变化：切回前台立刻拉一次（用户刚看到界面，等一个轮询周期不合适）。
+    const onVisibility = (): void => {
+      if (!alive || document.visibilityState !== 'visible') return
+      if (timer !== undefined) window.clearTimeout(timer)
+      void tick()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     void tick()
     return () => {
       alive = false
+      document.removeEventListener('visibilitychange', onVisibility)
       if (timer !== undefined) window.clearTimeout(timer)
     }
   }, [sessionId, showAll, noteFetchOk, noteFetchFailed, usingExternal])
@@ -1376,6 +1446,27 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
               ))}
             </div>
           ) : null}
+          {/*
+            决策账本概览：只在**有未裁决主张**时显示。
+            全部结清时它不出现 —— 一个常驻的"0 条未裁决"只会变成噪音，
+            而这块的唯一用途就是提醒"还有事没定"。
+          */}
+          {meeting.ledger !== undefined && meeting.ledger.open > 0 ? (
+            <div
+              className={styles.ledgerBanner}
+              title={meeting.ledger.openClaims.map((claim) => `${claim.id}：${claim.text}`).join('\n')}
+            >
+              <span className={styles.ledgerTag}>{translate('ledgerTag')}</span>
+              <span className={styles.ledgerText}>
+                {translate('ledgerOpen').replace('{n}', String(meeting.ledger.open))}
+                {` · ${translate('ledgerDecided').replace('{a}', String(meeting.ledger.accepted + meeting.ledger.rejected + meeting.ledger.parked)).replace('{t}', String(meeting.ledger.total))}`}
+              </span>
+              <span className={styles.ledgerFirst}>
+                {meeting.ledger.openClaims[0]?.text ?? ''}
+                {meeting.ledger.open > 1 ? ` …+${meeting.ledger.open - 1}` : ''}
+              </span>
+            </div>
+          ) : null}
         </div>
         <div ref={containerRef} className={[styles.canvas, drag !== null ? styles.canvasDragging : ''].filter(Boolean).join(' ')}>
           <svg className={styles.edgeLayer} width={size.w > 0 ? size.w : 900} height={size.h > 0 ? size.h : 480}>
@@ -1621,17 +1712,95 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
           <div className={styles.panelBody}>
             {(meeting.recent ?? []).length === 0 ? (
               <div className={styles.panelEmpty}>{translate('noActivity')}</div>
-            ) : (meeting.recent ?? []).map((utterance) => (
-              <div className={styles.logRow} key={utterance.id}>
-                <div className={styles.logHead}>
-                  <span className={styles.logFrom}>{utterance.from} → {utterance.to}</span>
-                  <span className={styles.logTime}>
-                    {new Date(utterance.ts).toLocaleTimeString('zh-CN', { hour12: false })}
-                  </span>
+            ) : (meeting.recent ?? []).map((utterance) => {
+              // 代理思考链（proxy-thinking）此前**在结构上就进不了界面**：
+              // kind 没穿过快照边界，于是它被当成普通发言，和结论混在一行行里。
+              // 现在把它单独标出来 —— 思考是"模型怎么想到的"，结论是"它说了什么"，
+              // 两者混排会让用户误以为思考内容就是产出。
+              const thinking = utterance.kind === 'proxy-thinking'
+              const retrieval = utterance.kind === 'retrieval'
+              // 「思考路径」：发言由 状态/推理/结论 组成，而 `recent` 里只带压缩后的
+              // **结论**（后端 extractCore 过）。所以这里能给出的是"这段结论来自哪一轮、
+              // 谁对谁说的"，完整推理需要展开原文 —— 见下方的展开入口。
+              const expanded = expandedSpeech === utterance.id
+              return (
+                <div
+                  className={[styles.logRow, thinking ? styles.logRowThinking : '', retrieval ? styles.logRowRetrieval : '']
+                    .filter(Boolean).join(' ')}
+                  key={utterance.id}
+                >
+                  <div className={styles.logHead}>
+                    {thinking ? <span className={styles.logKindTag}>{translate('logKindThinking')}</span> : null}
+                    {retrieval ? <span className={styles.logKindTagAlt}>{translate('logKindRetrieval')}</span> : null}
+                    <span className={styles.logFrom}>{utterance.from} → {utterance.to}</span>
+                    <span className={styles.logTime}>
+                      R{utterance.round} · {new Date(utterance.ts).toLocaleTimeString('zh-CN', { hour12: false })}
+                    </span>
+                  </div>
+                  <div className={thinking ? styles.logTextThinking : styles.logText}>{utterance.text}</div>
+                  {thinking || retrieval ? null : (
+                    <button
+                      type="button"
+                      className={styles.logExpand}
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedSpeech(expanded ? undefined : utterance.id)}
+                      title={translate('logShowPath')}
+                    >
+                      {expanded ? translate('logHidePath') : translate('logShowPath')}
+                    </button>
+                  )}
+                  {expanded ? (
+                    <SpeechPathView
+                      full={utterance.full ?? ''}
+                      labels={{
+                        reasoning: translate('logPathReasoning'),
+                        status: translate('logPathStatus'),
+                        next: translate('logPathNext'),
+                        unavailable: translate('logPathUnavailable'),
+                      }}
+                    />
+                  ) : null}
                 </div>
-                <div className={styles.logText}>{utterance.text}</div>
-              </div>
-            ))}
+              )
+            })}
+          </div>
+        </section>
+
+        <section className={panelClass('ledger')} data-rt-panel="ledger">
+          <div className={styles.panelTitleRow}>
+            <span className={styles.panelTitle}>{translate('ledgerPanelTitle')}</span>
+            {meeting.ledger !== undefined && meeting.ledger.total > 0 ? (
+              <span className={styles.panelCount}>
+                {translate('ledgerDecided')
+                  .replace('{a}', String(meeting.ledger.accepted + meeting.ledger.rejected + meeting.ledger.parked))
+                  .replace('{t}', String(meeting.ledger.total))}
+              </span>
+            ) : null}
+          </div>
+          <div className={styles.panelBody}>
+            {meeting.ledger === undefined || meeting.ledger.total === 0 ? (
+              <div className={styles.panelEmpty}>{translate('ledgerPanelEmpty')}</div>
+            ) : (
+              <>
+                {meeting.ledger.openClaims.map((claim) => (
+                  <div className={styles.claimRow} key={claim.id}>
+                    <div className={styles.claimHead}>
+                      <span className={styles.claimKind}>{claimKindLabel(claim.kind, translate)}</span>
+                      <span className={styles.claimMeta}>{claim.by} · R{claim.round}</span>
+                    </div>
+                    <div className={styles.claimText}>{claim.text}</div>
+                  </div>
+                ))}
+                {meeting.ledger.open > meeting.ledger.openClaims.length ? (
+                  <div className={styles.ledgerMore}>
+                    {translate('ledgerMore').replace('{n}', String(meeting.ledger.open - meeting.ledger.openClaims.length))}
+                  </div>
+                ) : null}
+                {meeting.ledger.open === 0 ? (
+                  <div className={styles.ledgerAllDone}>{translate('ledgerAllDone')}</div>
+                ) : null}
+              </>
+            )}
           </div>
         </section>
 

@@ -42,8 +42,9 @@ export function usageSectionText(): string {
 6. Real forks go to the human via roundtable_request_decision. Never decide for the user.
 7. Budget honesty: the token figure is an ESTIMATE OF SPOKEN TEXT (≈0.6 token/CJK char), NOT the real spend — say so when you report it. Provider-reported real usage is shown when measurable. A muted (闭麦) meeting is topped up with roundtable_set_budget.
 8. Knowledge base and skills are relayed by you, never copied wholesale: read the one file or skill, hand over only what the expert needs, and cache the distilled points with roundtable_kb_digest — a later HIT then costs nothing.
-9. 针锋相对: when a plan is settled, ASK the user first, then roundtable_start_review; red-team experts only attack the plan, and a re-review may only re-check the previous pass's endorsed flaws. Close the meeting with roundtable_export_meeting (or roundtable_export_review for the review record alone).
-10. Handing work to a black-box worker model (image/video) goes through roundtable_proxy_think so the reasoning chain stays visible.`
+9. Decision ledger: every [核心产出] bullet becomes a claim, and roundtable_status lists the undecided ones. They are all yours to close out — either put them to the user via roundtable_request_decision with claim_ids, or settle them yourself with roundtable_adjudicate and a reason. Never mark a verdict "user" unless the user actually said it.
+10. 针锋相对: when a plan is settled, ASK the user first, then roundtable_start_review; red-team experts only attack the plan, and a re-review may only re-check the previous pass's endorsed flaws. Close the meeting with roundtable_export_meeting (or roundtable_export_review for the review record alone).
+11. Handing work to a black-box worker model (image/video) goes through roundtable_proxy_think so the reasoning chain stays visible.`
 }
 
 /** Per-expert answer limits resolved from settings at spawn time. */

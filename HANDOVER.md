@@ -2,21 +2,76 @@
 
 > **给“下一个对话/下一位接手者”的入口。** 读完这一份就够，不需要回看之前的对话记录。
 >
-> 最后更新：2026-11-15 · 插件版本 `1.0.0-rc.10` · 宿主基线 `DeepSeek Harness 0.2.2-rc.1`
+> 最后更新：2026-12-13 · 插件版本 `1.0.0-rc.15` · 宿主基线 `DeepSeek Harness 0.2.2-rc.5`
 > 仓库：`F:\AI\DSH\1changyong\dsh-plugin-roundtable`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
 
 ## 0. 一句话现状
 
-插件功能齐备、五道工程门禁全绿、宿主 0.2.2-rc.1 适配完成，**并刚做完一轮全面只读审查的整改**
-（发布链路修复 + 高/中/低优先级的实质缺陷修复）。
+功能齐备、六道工程门禁全绿。rc.13 新增**决策账本**（把 `[核心产出]` 变成可裁决主张）；
+rc.14 修通**思考路径**（代理思考链与专家推理此前都到不了界面）。
 
-下一步只剩**结构拆分**这类不改行为、只降维护成本的活（见 §5）：`tools.ts` 2012 行、
-`RoundTableView.tsx` 2044 行、`rpc.ts` 里 350 行的 dispatch switch。它们都能跑、都有测试，
-拆是为了下一版好改，而不是因为坏。
+> ⚠️ **发布状态**：npm 上 `latest`/`next` 停在 `1.0.0-rc.11`（2026-11-15），
+> 而 `rc.12`（宿主扁平化适配）、`rc.13`（决策账本）、`rc.14`（思考路径）**都还没发出去**。
+> 也就是说：**按 README 装 `@next` 的用户拿不到这三个修复**。发布是当前第一优先级。
 
 ---
+
+## 0.0 rc.14 做了什么（2026-12-13）
+
+| 板块 | 内容 | 关键文件 |
+| --- | --- | --- |
+| **代理思考可见** | `kind` 此前**没穿过快照边界**，代理思考在界面上与普通发言混排。现穿过（含 `messages`），界面独立呈现（虚竖线/斜体/标签） | `snapshot.ts` / `wire.ts` / `RoundTableView.tsx` |
+| **思考路径展开** | 快照 `recent[]` 新增 `full`（原文，**保留换行**）；新增解析器把发言拆成 状态/推理/结论/下一步；右栏可展开 | `src/client/speech.ts` |
+| **决策账本面板** | 右栏新增可开关面板（id `ledger`），逐条列未裁决主张 | `RoundTableView.tsx` / `preferences.ts` / `RoundTableSettings.tsx` |
+| **端到端回归** | 「kind 穿过边界 / full 保留换行 / 能解析出推理」固化为测试 | `test/snapshot-contract.test.mjs` |
+
+**两个必须记住的坑**（都真实发生过，都只有端到端能抓到）：
+1. `compactText()` 会把 `\s+` 压成空格 —— **`full` 绝不能用它**，否则解析器按行认不出任何一段；
+2. `[当前状态]` 在解析时必须**只占一行**，否则紧跟其后的推理会被吞进状态段。
+
+**验证**：测试 **220/220** · compatibility **45/45** · verify **21/21** · release 全绿。
+
+---
+
+## 0.1 rc.13 做了什么（2026-12-13）
+
+| 板块 | 内容 | 关键文件 |
+| --- | --- | --- |
+| **决策账本** | 新模块：主张的类型/拆解/去重/账本渲染 | `src/claims.ts`、`src/claim-verdict.ts` |
+| | 存储：`claims.jsonl` + schema v2（恒等迁移） | `src/state.ts` |
+| | 工具：`roundtable_claim` / `roundtable_adjudicate`；`request_decision` 加 `claim_ids` 自动结算 | `src/tools.ts` |
+| | 自动派生：**在 `recordUtterance` 唯一入口**派生，不可能漏；失败不阻断发言 | `src/tools.ts` |
+| | 可见性：`status.open_claims`、拓扑页提醒条、导出独立章节 | `tools.ts` / `RoundTableView.tsx` |
+| **发布通道** | 重建 lockfile；把 lock 检查**并入 `compatibility.mjs` 第 6 组**（43→45 项） | `scripts/compatibility.mjs` |
+| | `check-lockfile.mjs` 标 `@deprecated`（判定逻辑不再在此） | `scripts/check-lockfile.mjs` |
+| **成本认知** | `meetingRealUsage` 补主持人（`captain_total`，**并列不合并**） | `src/token-usage.ts` |
+| | 接上死代码 `liveSessionPressure` → `status` 每节点 `context_pressure`，≥80% 给动作指令 | `token-usage.ts` / `tools.ts` |
+| **轮询开销** | 通用 `readJsonCached`（stat 失效键）；页面隐藏降频 + 回前台立即补拉；面板补退避 | `state.ts` / `RoundTableView.tsx` / `RoundTablePanel.tsx` |
+| **提示词** | charter 加主张标记协议；usage 第 9 条（原 9/10 顺延 10/11）；描述上限 11,200→12,900 | `charter.ts` / `prompt.ts` |
+
+**验证**：`tsc` 双端 0 错误 · 测试 **209/209** · `compatibility` **45/45** · `verify-package` **21/21**。
+
+---
+
+## 0.2 rc.14 做了什么（2026-12-13）
+
+| 板块 | 内容 | 关键文件 |
+| --- | --- | --- |
+| **代理思考可见** | `kind` 此前**没穿过快照边界**，代理思考在界面上与普通发言混排。现穿过（含 `messages`），界面独立呈现（虚竖线/斜体/标签） | `snapshot.ts` / `wire.ts` / `RoundTableView.tsx` |
+| **思考路径展开** | 快照 `recent[]` 新增 `full`（原文，**保留换行**）；新增解析器把发言拆成 状态/推理/结论/下一步；右栏可展开 | `src/client/speech.ts` |
+| **决策账本面板** | 右栏新增可开关面板，逐条列未裁决主张 | `RoundTableView.tsx` / `preferences.ts` / `RoundTableSettings.tsx` |
+| **端到端回归** | 「kind 穿过边界 / full 保留换行 / 能解析出推理」固化为测试 | `test/snapshot-contract.test.mjs` |
+
+**两个必须记住的坑**（都真实发生过）：
+1. `compactText()` 会把 `\s+` 压成空格 —— **`full` 绝不能用它**，否则解析器按行认不出任何一段；
+2. `[当前状态]` 在解析时必须**只占一行**，否则紧跟其后的推理会被吞进状态段。
+
+**验证**：测试 **220/220** · compatibility **45/45** · verify **21/21** · release 全绿。
+
+---
+
 
 ## 1. 最近这一轮做了什么（2026-11-15 审查整改）
 
@@ -71,16 +126,23 @@
 
 ### 2.1 基线（2026-11-15 实测，宿主 0.2.2-rc.1）
 
-| 门禁 | 命令 | 当前结果 |
+| 门禁 | 命令 | 当前结果（2026-12-13 实测，宿主 0.2.2-rc.5） |
 | --- | --- | --- |
 | 类型 | `pnpm typecheck` | **0 错误**（host + client 双端） |
-| 测试 | `node --test --test-isolation=none "test/*.test.mjs"` | **174/174** |
-| 构建 | `pnpm build` | 通过（`lib/index.js` ≈198 kB / `lib/client.js` ≈699 kB） |
-| 矩阵 | `pnpm compatibility` | **43/43** |
+| 测试 | `node --test --test-isolation=none "test/*.test.mjs"` | **209/209** |
+| 构建 | `pnpm build` | 通过（`lib/index.js` ≈241 kB / `lib/client.js` ≈705 kB） |
+| 矩阵 | `pnpm compatibility` | **45/45**（含两项 lockfile 检查） |
 | 产物 | `pnpm verify:package --strict` | **21/21**（含 README 徽章两项） |
-| 锁定 | `pnpm guard:lockfile` | ⚠️ **当前不通过**：lock 仍是旧的，需在能连 npm 的终端跑一次 `pnpm install` |
+| 锁定 | `pnpm guard:lockfile` | ✅ 已转绿（已改为调用 `compatibility.mjs`） |
 | 发布 | `pnpm release` | 11 项，0 阻断 |
-| 诊断 | `pnpm doctor` | 依赖本机 npx 缓存路径，非作者机器需显式传 |
+
+> **本机环境坑（2026-12 实测）**：
+> - PowerShell 禁止 `.ps1` → `pnpm`/`npm` 包装脚本不可用。改用 `cmd /c "pnpm ..."` 或直接
+>   `node node_modules/typescript/bin/tsc`、`node node_modules/tsdown/dist/run.mjs`。
+> - pnpm store 的 SQLite 打不开（`ERR_SQLITE_ERROR`）→ 加 `--store-dir <临时目录>`。
+> - 沙箱拒写 `lib/` → 构建/emitDeclarationOnly 需提权运行。
+> - npm 查版本会因缓存目录 EPERM 失败 → 用 `web_fetch` 查 `registry.npmjs.org`。
+
 
 ### 2.2 改完任何东西后的验证顺序
 
@@ -119,8 +181,14 @@ pnpm doctor         # 若报混装或 cordis 不同副本，先解决环境再�
    `prefs.get` / `prefs.set` 是客户端设置页的唯一契约，改动必须两端同步。
 8. **数据格式改动有固定动作**：递增 `CURRENT_MEETING_SCHEMA_VERSION` → 在
    `MEETING_MIGRATIONS` 加一条 → 补测试。`meeting.json` 有 schemaVersion 与迁移通道。
+   当前是 **2**（rc.13 账本）；1→2 是**恒等迁移**（纯追加形状，老文件不改写）。
 9. **产物级测试读 `lib/`**：干净 clone 上没有 `lib/`，这些测试会 skip 并打印原因。
    要强制校验，先 `pnpm build` 再跑，或跑 `publish:guard`（`--strict`）。
+10. **账本的三条铁律（改任何相关代码前必读）**：
+    - **不编造**：没有 `[核心产出]` 就一条主张都不产；
+    - **不替人决定**：读不懂的回答一律留 `open`，`adjudged_by='user'` 只能用于人真的说过的话；
+    - **不越界**：主张 ≠ 针锋的缺陷。针锋评"方案哪里站不住"，账本追"结论去哪了"，**不要互相代替**。
+    - 主张的在途派生**只在 `recordUtterance` 里**做（唯一入口），并且必须包在 try 里不阻断发言。
 
 ---
 

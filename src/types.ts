@@ -116,7 +116,75 @@ export interface MeetingDecision {
   customAnswer?: string
   status: 'pending' | 'resolved'
   ts: number
+  /**
+   * 这张卡在裁决的**主张 id**（决策账本，schema v2 新增）。
+   *
+   * 这是账本能闭环的关键：`request_decision` 时把待定主张挂上，
+   * 用户拍板后由 `adjudicate` 按这个 id 回写裁决。缺省 = 与主张无关的一次性提问
+   * （老卡、或主持人问的是流程问题），账本不会去猜它对应哪条主张。
+   */
+  claimIds?: string[]
 }
+
+/**
+ * 一条**可裁决的主张**（决策账本，schema v2）。
+ *
+ * ## 为什么要独立于 transcript
+ *
+ * 专家的 `[核心产出]` 目前只被用来**压缩上下文**（网关截断摘要）。会议结束时，
+ * 真正值钱的是"谈到了什么、最后怎么定的"——而这部分信息原本只散落在逐轮发言里，
+ * 导出后是一大段人读的流水账。
+ *
+ * 把主张提升成一等对象之后，会议结束可以生成一张**裁决表**：每条主张都有
+ * 去向（采纳/驳回/搁置/未裁决）。**未裁决必须显式列出**——这个功能的全部价值
+ * 就在这里：它逼着人面对"我说要讨论的 12 件事，最后只定了 5 件"。
+ *
+ * ## 边界（重要，别扩展成别的东西）
+ *
+ * - 主张**不是**针锋的"缺陷"。针锋做的是对定稿方案的对抗性缺陷认定，
+ *   主张做的是会中观点的去向追踪。两者对象不同，**不要互相代替**。
+ * - 主张**不产生新方案、不自动改代码**。它只记录"谁说了什么、谁怎么定的"。
+ */
+export interface MeetingClaim {
+  /** 稳定 id：`{utteranceId}#{n}`，与来源发言绑定，可反查原文。 */
+  id: string
+  /** 来源发言 id（transcript 行 id）。 */
+  utteranceId: string
+  /** 提出者：节点 key 或 `captain`。 */
+  by: string
+  /** 提出轮次。 */
+  round: number
+  /** 一句话主张（从 `[核心产出]` 提取，或主持人/专家显式登记）。 */
+  text: string
+  /** 归类：`proposal` 主张做法 / `risk` 风险 / `question` 待澄清。 */
+  kind: ClaimKind
+  /** 当前去向。`open` 表示还没人裁决过——账本会把它列进「未裁决」。 */
+  status: ClaimStatus
+  /** 裁决者：`user`（拍了决策卡 / 明确答复）、`captain`（主持人判断）、`host`（系统自动）。 */
+  adjudgedBy?: ClaimAdjudicator
+  /** 裁决依据（主持人裁决时必填；用户裁决时记录其原话或选项）。 */
+  reason?: string
+  ts: number
+  /** 裁决时间；`status === 'open'` 时缺省。 */
+  adjudgedAt?: number
+}
+
+/** 主张归类。刻意只有三种：再多就会被模型当成标签游戏。 */
+export type ClaimKind = 'proposal' | 'risk' | 'question'
+
+/**
+ * 主张去向。
+ *
+ * `open` 与 `parked` 的区别是刻意的：
+ * - `open`  = **没人看过**（主持人漏了）→ 账本把它标成"未裁决"，这是要人负责的；
+ * - `parked`= **有人明确决定先不处理**，并写了理由 → 这是合法结论，不算漏。
+ *
+ * 把两者混成一个"未完成"，账本就失去了"谁没干活"的信息。
+ */
+export type ClaimStatus = 'open' | 'accepted' | 'rejected' | 'parked'
+
+/** 谁做的裁决。 */
+export type ClaimAdjudicator = 'user' | 'captain' | 'host'
 
 /** Round/token budget; exceeding either mutes the meeting. */
 export interface MeetingBudget {
@@ -143,8 +211,13 @@ export interface MeetingBudget {
 export interface UserAction {
   id: string
   ts: number
-  /** What the captain must do: add an expert node / remove one / other. */
-  kind: 'add-node' | 'remove-node' | 'kb-path' | 'other'
+  /** What the captain must do: add an expert node / remove one / other.
+   *
+   *  `claim-decision`（2026-12-06 新增）：某位专家要求拍板某条主张。
+   *  `text` 存主张 id，`nodeKey` 存提出者 —— 主持人下一轮据此冒泡成决策卡。
+   *  这条通道存在的理由：专家**不该**直接弹卡（会绕过主持人的统一编排，
+   *  也会让用户在毫无上下文时被突然打断），但它必须有办法说"这事得人来定"。 */
+  kind: 'add-node' | 'remove-node' | 'kb-path' | 'claim-decision' | 'other'
   /** Target node key when the action concerns one expert. */
   nodeKey?: string
   /** Role text captured for an add-node action. */

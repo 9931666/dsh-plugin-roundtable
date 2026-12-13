@@ -11,6 +11,13 @@
  *      `npm install` 后拿到哪一版类型）
  *   3. `package.json` 的 peerDependencies     —— 允许的宿主区间
  *   4. `src/harness-compat.ts` 的能力清单     —— 代码实际探测了什么
+ *   5. `pnpm-lock.yaml`                       —— CI 实际会安装哪一版
+ *
+ * **第 5 条为什么要在这里**：lockfile 曾经连续两次落后于 package.json，
+ * 结果是「本机全绿、CI 的 `pnpm install --frozen-lockfile` 直接失败」——
+ * 发布通道静默坏死。它原本是独立脚本 `check-lockfile.mjs`，于是被忘记；
+ * 现在并进门禁主体：「基线一致」本来就应该包含「锁文件也指向这个基线」，
+ * 拆成两件事就会被漏掉第三次。
  *
  * 任何一个漂移都会在生产里表现为「本机好好的、用户装完就坏」，而那种故障最
  * 难查。所以宁可在这里大声失败。
@@ -219,6 +226,67 @@ record(check(
   'CAPABILITY_SPECS 里没有未声明的多余探测点',
   extraSpecs.length === 0,
   extraSpecs.length === 0 ? 'ok' : `多余：${extraSpecs.join(', ')}`,
+))
+
+// ------------------------------------------------ 6) lockfile 指向同一基线
+
+/** { specifier, 出现行 } —— 只取 importer 段（依赖声明），跳过 packages/snapshots。 */
+function lockImporterSpecifiers(lockText) {
+  const out = []
+  let inImporters = false
+  let currentPackage
+  for (const line of lockText.split(/\r?\n/)) {
+    if (/^importers:\s*$/.test(line)) { inImporters = true; continue }
+    // 顶层键（无缩进、以冒号结尾）结束 importers 段
+    if (inImporters && /^[A-Za-z]/.test(line)) { inImporters = false; continue }
+    if (!inImporters) continue
+    const spec = /^\s+specifier:\s*(.+?)\s*$/.exec(line)
+    if (spec !== null) {
+      out.push({ pkg: currentPackage, specifier: spec[1] })
+      currentPackage = undefined
+      continue
+    }
+    // `'@scope/name':` 或 `"@scope/name":`（只有带引号的才是包名行）
+    const name = /^\s+'?(@?[^:']+)'?:\s*$/.exec(line)
+    if (name !== null) currentPackage = name[1]
+  }
+  return out.filter((entry) => typeof entry.pkg === 'string' && entry.pkg.startsWith('@deepseek-ai/'))
+}
+
+const lockPath = join(root, 'pnpm-lock.yaml')
+let lockEntries
+try {
+  lockEntries = lockImporterSpecifiers(await readFile(lockPath, 'utf8'))
+} catch {
+  lockEntries = undefined
+}
+record(check(
+  'pnpm-lock.yaml 存在且可解析出宿主依赖',
+  Array.isArray(lockEntries) && lockEntries.length > 0,
+  Array.isArray(lockEntries)
+    ? `${lockEntries.length} 个 @deepseek-ai/* 声明`
+    : '缺失或无法解析：CI 的 pnpm install --frozen-lockfile 会失败',
+))
+
+const lockDrift = []
+for (const name of baselinePackages) {
+  const declared = pkg.devDependencies?.[name]
+  if (declared === undefined) continue
+  const locked = (lockEntries ?? []).find((entry) => entry.pkg === name)
+  if (locked === undefined) {
+    lockDrift.push(`${name}：lock 里没有这条声明`)
+    continue
+  }
+  if (locked.specifier !== declared) {
+    lockDrift.push(`${name}：lock=${locked.specifier} package.json=${declared}`)
+  }
+}
+record(check(
+  'pnpm-lock.yaml 的宿主依赖与 devDependencies 逐项一致',
+  lockDrift.length === 0,
+  lockDrift.length === 0
+    ? 'lock 与 package.json 一致'
+    : `${lockDrift.length} 项漂移（在可写终端跑一次 pnpm install 修复）：${lockDrift.slice(0, 3).join('；')}${lockDrift.length > 3 ? ' …' : ''}`,
 ))
 
 // ---------------------------------------------------------------- 输出

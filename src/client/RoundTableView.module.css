@@ -198,6 +198,49 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* ---------- 决策账本概览 ----------
+ *
+ * 与「待人类决策」共用警黄色语言，但更克制：它是**提醒**，不是阻塞。
+ * 面板本身是"还有事没定"，所以它用 warn 色；一旦全部结清它就不渲染
+ * （见 RoundTableView 里的条件），常驻的 "0 条" 只会变成噪音。
+ *
+ * 颜色全部走宿主令牌，不写死 —— 深色主题下自动跟随。 */
+
+.ledgerBanner {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent);
+}
+
+.ledgerTag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsw-alias-state-warn-primary);
+  flex: none;
+}
+
+.ledgerText {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  flex: none;
+}
+
+/* 第一条未裁决内容：单行省略。完整清单在 title（悬停）与导出物里，
+ * 这里只给出"到底是什么事"的第一眼，不抢版面。 */
+.ledgerFirst {
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- topology canvas ---------- */
 
 .canvas {
@@ -985,6 +1028,204 @@
   font-size: 11px;
   color: var(--dsw-alias-label-secondary);
   line-height: 1.45;
+}
+
+/* ---------- 发言类型区分：代理思考 / 检索 ----------
+ *
+ * 为什么必须**在视觉上分开**而不是只加个标签：思考链是"模型怎么想到的"，
+ * 结论是"它说了什么"。两者排版一样时，用户会把推理过程当成事实来源读，
+ * 而推理过程恰恰是模型自己也不保证为真的部分。
+ *
+ * 做法：思考行左侧加一条虚竖线 + 文字用斜体 + 色调压暗。不抢注意力，
+ * 但一眼能看出"这一行不是结论"。 */
+
+.logRowThinking {
+  position: relative;
+  padding-left: 8px;
+  border-bottom-style: dotted;
+}
+
+.logRowThinking::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 35%, transparent);
+}
+
+.logTextThinking {
+  font-size: 11px;
+  font-style: italic;
+  color: color-mix(in srgb, var(--dsw-alias-label-secondary) 88%, transparent);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.logRowRetrieval {
+  padding-left: 8px;
+}
+
+/* 类型标签：小号、无底色、紧跟发送者。刻意不做成色块 —— 右栏很窄，
+ * 一个色块会挤掉本来就不多的横向空间。 */
+.logKindTag {
+  flex: none;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--dsw-alias-label-secondary);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-secondary) 30%, transparent);
+}
+
+.logKindTagAlt {
+  flex: none;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 30%, transparent);
+}
+
+/* ---------- 思考路径展开区 ---------- */
+
+.logExpand {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 85%, transparent);
+  text-decoration: underline dotted;
+}
+
+.logExpand:hover {
+  text-decoration: underline;
+}
+
+.speechPath {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  /* 用虚线左边框而不是整块底色：展开区要在列表里"挂"在发言下方，
+   * 实心底色会把右栏切成一块块补丁。 */
+  border-left: 2px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-border-l2) 22%, transparent);
+}
+
+.speechPathBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.speechPathLabel {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.speechPathText {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.speechPathTextMuted {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.speechPathEmpty {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  font-style: italic;
+}
+
+/* ---------- 决策账本面板 ---------- */
+
+.panelCount {
+  flex: none;
+  font-size: 9px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.claimRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--dsw-alias-border-l2);
+}
+
+.claimRow:last-child {
+  border-bottom: none;
+}
+
+.claimHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 归类标签：只用色彩区分"风险 vs 主张"，不写成长文案 —— 右栏窄，
+ * 三个字的中文标签在这里刚好，再多就换行。 */
+.claimKind {
+  flex: none;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--dsw-alias-label-secondary);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-secondary) 28%, transparent);
+}
+
+.claimMeta {
+  font-size: 9px;
+  color: var(--dsw-alias-label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claimText {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+}
+
+.ledgerMore {
+  font-size: 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-style: italic;
+  padding-top: 4px;
+}
+
+.ledgerAllDone {
+  font-size: 10px;
+  color: var(--dsw-alias-label-secondary);
+  padding-top: 4px;
 }
 
 /* ---------- context menu ---------- */

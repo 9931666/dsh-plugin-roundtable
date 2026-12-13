@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 /**
+ * @deprecated（2026-12-06）**判定逻辑已并入 `scripts/compatibility.mjs`（第 6 组检查）。**
+ *
+ * 保留本文件只为兼容：旧的 `publish:guard` 命令仍引用它，且 `--json` 输出仍有人在读。
+ * **不要再在这里改判定逻辑** —— 同一件事写两处，正是它连续两次被忘记的根因。
+ *
  * 发布门禁：pnpm-lock.yaml 是否与 package.json 一致。
  *
  * ## 为什么需要它

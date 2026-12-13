@@ -30,6 +30,7 @@ const PANEL_KEYS: ReadonlyArray<{ id: string; labelKey: string }> = [
   { id: 'tasks', labelKey: 'tasks' },
   { id: 'kb', labelKey: 'kb' },
   { id: 'skills', labelKey: 'skillsTitle' },
+  { id: 'ledger', labelKey: 'ledgerPanelTitle' },
   { id: 'activity', labelKey: 'activity' },
   { id: 'review', labelKey: 'reviewPanelTitle' },
   { id: 'files', labelKey: 'files' },

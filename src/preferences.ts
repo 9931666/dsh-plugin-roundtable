@@ -127,6 +127,7 @@ export const ROUNDTABLE_PANELS: readonly string[] = [
   'tasks',
   'kb',
   'skills',
+  'ledger',
   'activity',
   'review',
   'files',

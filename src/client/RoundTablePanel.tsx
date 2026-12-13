@@ -64,6 +64,9 @@ export function RoundTablePanel(props: RoundTablePanelProps): JSX.Element {
   const [failed, setFailed] = useState(false)
   // 快照路线慢时不要叠请求：轮询与手动刷新共用同一个 load。
   const inflight = useRef(false)
+  // 失败状态的最新值：退避循环在 effect 闭包里读不到 state 的新值，
+  // 用 ref 镜像一份，避免把「刚失败」判成「没失败」而原地重试。
+  const failedRef = useRef(false)
 
   const load = useCallback(async (): Promise<void> => {
     if (inflight.current) return
@@ -73,18 +76,48 @@ export function RoundTablePanel(props: RoundTablePanelProps): JSX.Element {
       // 这个面板本身就是跨对话视图）。
       setMeetings(await fetchMeetings())
       setFailed(false)
+      failedRef.current = false
     } catch {
       setFailed(true)
+      failedRef.current = true
     } finally {
       inflight.current = false
     }
   }, [])
 
   // 轮询 + 手动刷新共用同一个 load；离开面板即停表。
+  //
+  // 这里刻意**不是** `setInterval`（P2-2）：固定间隔在接口坏掉时会按原频率
+  // 一直重试，把控制台与宿主日志刷满 —— 那正是 L7 在会话视图里修过的问题，
+  // 只是换了个入口。现在与拓扑视图共用同一套退避语义：
+  // 连续失败 3 次 → 5s，5 次 → 15s；页面隐藏时降到 15s；切回前台立即补拉。
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => { void load() }, POLL_MS)
-    return () => window.clearInterval(timer)
+    let alive = true
+    let timer: number | undefined
+    let failStreak = 0
+    const schedule = (): void => {
+      const base = document.visibilityState === 'hidden' ? 15000 : 1000
+      const delay = failStreak >= 5 ? 15000 : failStreak >= 3 ? 5000 : base
+      timer = window.setTimeout(() => { void cycle() }, delay)
+    }
+    const cycle = async (): Promise<void> => {
+      await load()
+      if (!alive) return
+      failStreak = failedRef.current ? failStreak + 1 : 0
+      schedule()
+    }
+    const onVisibility = (): void => {
+      if (!alive || document.visibilityState !== 'visible') return
+      if (timer !== undefined) window.clearTimeout(timer)
+      void cycle()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    void cycle()
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVisibility)
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
   }, [load])
 
   /** 工作区选项：来自会议数据的去重，空字符串（旧会议没有该字段）不参与。 */

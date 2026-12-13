@@ -102,6 +102,8 @@ export interface WireMessage {
   from: string
   to: string
   ts: number
+  /** 发言类型：代理思考链在流线上应有不同呈现（缺省 = speech）。 */
+  kind?: string
 }
 
 /** One knowledge-base directory entry (阅览版: name/kind/format/size only). */
@@ -182,6 +184,20 @@ export interface WireUtterance {
   text: string
   ts: number
   round: number
+  /**
+   * 发言类型（2026-12-13 修）：**此前这个字段根本没穿过快照边界**，
+   * 于是界面在结构上无法区分「代理思考链」与普通发言 —— 插件宣传
+   * "黑盒模型也有透明思考链"，但用户看到的是混在一起的普通消息。
+   *
+   * 缺省（旧后端/旧快照）按 `speech` 处理，保证旧数据不炸。
+   */
+  kind?: string
+  /**
+   * 完整原文（未压缩）。界面用它解析出「当前状态 / 推理 / 核心产出 / 下一步建议」，
+   * 让用户能展开看**专家是怎么想的**，而不只是看到压缩后的结论。
+   * 缺省（旧后端）时展开区显示"仅旧版快照，无原文"。
+   */
+  full?: string
 }
 
 export interface WireMeeting {
@@ -205,9 +221,38 @@ export interface WireMeeting {
   pendingDecisions: WirePendingDecision[]
   pendingActions: WirePendingAction[]
   review: WireReview | null
+  /** 决策账本概览（2026-12-06 新增）。缺省 = 旧快照/旧会议，按"账本为空"显示。 */
+  ledger?: WireLedger
   digest: string
   messages: WireMessage[]
   recent: WireUtterance[]
+}
+
+/**
+ * 决策账本概览。
+ *
+ * 界面上**只显示计数与未裁决条目**，不显示完整账本 —— 完整表格在导出物里。
+ * 这里的目的不是"展示全部"，而是让用户每次打开拓扑页都能看到那个
+ * 最该被看见的数字：还有几条主张没人管。
+ */
+export interface WireLedger {
+  total: number
+  open: number
+  accepted: number
+  rejected: number
+  parked: number
+  /** 未裁决条目（截断到前若干条，完整内容看导出）。 */
+  openClaims: WireClaim[]
+}
+
+/** 一条主张（界面用；与 host `MeetingClaim` 对应）。 */
+export interface WireClaim {
+  id: string
+  by: string
+  round: number
+  kind: string
+  text: string
+  status: string
 }
 
 /** B3 用户自建角色预设（设置页维护；专家管理面板一键填充）。

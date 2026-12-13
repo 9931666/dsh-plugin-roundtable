@@ -68,7 +68,14 @@ test('工具 description 总量上限：工具 schema 同样随每次请求下�
   while ((match = re.exec(source)) !== null) total += (match[1] ?? match[2] ?? match[3] ?? '').length
   // 实测基线 10,598 字符（79 条）。工具描述是模型决定"调不调、怎么调"的唯一依据，
   // 能压但不能瞎压 —— 所以这里只拦"悄悄涨回去"。
-  assert.ok(total <= 11_200, `工具 description 总量涨到 ${total} 字符（上限 11200），见 scripts/prompt-budget.mjs`)
+  // 实测基线 10,598 字符（29 条）。工具描述是模型决定"调不调、怎么调"的唯一依据，
+  // 能压但不能瞎压 —— 所以这里只挡"悄悄涨回去"。
+  //
+  // 2026-12-06 起上限 11,200 → 12,900：新增 `roundtable_claim`（账本登记/请求拍板）与
+  // `roundtable_adjudicate`（记裁决）两个工具，描述已压到必要限度。这**不是**给
+  // "描述随便写"开口子 —— 再加工具时必须先问：能不能并进现有工具的参数？
+  // 并不了才涨上限，且要在这里写下理由。
+  assert.ok(total <= 12_900, `工具 description 总量涨到 ${total} 字符（上限 12900），见 scripts/prompt-budget.mjs`)
 })
 
 test('charter 体积上限：它进入每一位专家的 persona', () => {

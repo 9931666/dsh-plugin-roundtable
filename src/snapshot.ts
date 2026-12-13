@@ -7,11 +7,15 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { listMeetings, readMeeting, readReview, readTranscriptCached, readUserActions } from './state.ts'
+import { listMeetings, readClaimList, readMeeting, readReview, readTranscriptCached, readUserActions } from './state.ts'
+import { tallyClaims } from './claims.ts'
 import { reconcileNodeLiveness } from './node-events.ts'
 import { aggregateUtterances } from './aggregator.ts'
 import { ACTIVE_NODE_STATUSES, AGGREGATOR_KEY, CAPTAIN_KEY } from './types.ts'
 import type { Meeting, MeetingNode, MeetingUtterance, UserAction } from './types.ts'
+
+/** 快照里最多带几条未裁决主张：界面只需要看到缺口，不需要读完整账本。 */
+const LEDGER_OPEN_SNAPSHOT_LIMIT = 8
 
 /** 按 key 去重节点列表：同名 key 多次加入（删了重建）时保留最新一条，
  *  且非 removed 优先。返回顺序 = meeting.nodes 首次出现顺序。 */
@@ -88,6 +92,28 @@ export interface MeetingSnapshot {
     model: string
     text: string
   }[]
+  /**
+   * 决策账本概览（2026-12-06）。
+   *
+   * 只带计数与未裁决条目 —— 界面要回答的是"还有几条没人管"，
+   * 完整账本在导出物里。`openClaims` 在这里截断，是为了不让 1s 一次的
+   * 快照被一场开了 40 轮的会议撑爆。
+   */
+  ledger: {
+    total: number
+    open: number
+    accepted: number
+    rejected: number
+    parked: number
+    openClaims: {
+      id: string
+      by: string
+      round: number
+      kind: string
+      text: string
+      status: string
+    }[]
+  }
   /** 针锋相对评审（无则 null）。 */
   review: {
     status: string
@@ -132,6 +158,8 @@ export interface MeetingSnapshot {
     from: string
     to: string
     ts: number
+    /** 发言类型：让流线上能区分代理思考脉动与普通发言。 */
+    kind: string
   }[]
   recent: {
     id: string
@@ -140,6 +168,10 @@ export interface MeetingSnapshot {
     text: string
     ts: number
     round: number
+    /** 发言类型：界面据此把「代理思考」与普通发言分开呈现。 */
+    kind: string
+    /** 完整原文（裁剪到 {@link RECENT_FULL_CHARS}）：界面据此解析「思考路径」。 */
+    full: string
   }[]
 }
 
@@ -190,6 +222,7 @@ function recentDirectedMessages(utterances: readonly MeetingUtterance[]): Meetin
       from: utterance.nodeKey,
       to: utterance.to ?? AGGREGATOR_KEY,
       ts: utterance.ts,
+      kind: utterance.kind,
     })
   }
   return out
@@ -212,13 +245,30 @@ function recentUtterances(utterances: readonly MeetingUtterance[]): MeetingSnaps
       id: utterance.id,
       from: utterance.nodeKey,
       to: utterance.to ?? AGGREGATOR_KEY,
+      // `text` 保持"压缩后的核心产出"不变（一是行内摘要，二是兼容旧前端）。
       text: compactText(utterance.summary ?? utterance.content, 90),
       ts: utterance.ts,
       round: utterance.round,
+      kind: utterance.kind,
+      // `full` 是**原文**，必须保留换行：界面按行解析出「当前状态 / 推理 /
+      // 核心产出 / 下一步建议」，把换行压平成空格会让解析器一条都认不出来
+      // （第一版就是栽在这里：字段传过去了，内容是扁平的，展开区一片空白）。
+      full: utterance.content.length > RECENT_FULL_CHARS
+        ? `${utterance.content.slice(0, RECENT_FULL_CHARS)}…`
+        : utterance.content,
     })
   }
   return out
 }
+
+/**
+ * 单条发言原文的传输上限。
+ *
+ * 留得很大（16k）是为了**真的能看到推理**；同时不是无限，因为快照 1s 一次，
+ * 单条异常长（模型跑飞）的发言不该把轮询流量拖垮。超出时尾部打省略号，
+ * 用户仍能从导出里拿到全文。
+ */
+const RECENT_FULL_CHARS = 16000
 
 /** Collect snapshots across state roots, optionally filtered by captain session. */
 export async function collectMeetingSnapshots(
@@ -246,6 +296,9 @@ export async function collectMeetingSnapshots(
       const utterances = await readTranscriptCached(root.stateRoot, meetingId)
       const userActions = await readUserActions(root.stateRoot, meetingId)
       const review = await readReview(root.stateRoot, meetingId)
+      // 决策账本概览：与上面四份文件同一轮轮询里读出，界面据此显示缺口。
+      const claimList = await readClaimList(root.stateRoot, meetingId)
+      const claimTally = tallyClaims(claimList)
       // 本场会议的节点存活真值（含 missing）。一次目录查询覆盖全场节点，
       // 不按节点各查一次。
       const liveness = await reconcileNodeLiveness(ctx, meeting.captainSessionId, meeting.nodes)
@@ -301,6 +354,20 @@ export async function collectMeetingSnapshots(
           .filter((decision) => decision.status === 'pending')
           .map((decision) => ({ id: decision.id, question: decision.question, options: decision.options })),
         pendingActions: userActions.map(wireAction),
+        ledger: {
+          ...claimTally,
+          openClaims: claimList
+            .filter((claim) => claim.status === 'open')
+            .slice(0, LEDGER_OPEN_SNAPSHOT_LIMIT)
+            .map((claim) => ({
+              id: claim.id,
+              by: claim.by,
+              round: claim.round,
+              kind: claim.kind,
+              text: claim.text,
+              status: claim.status,
+            })),
+        },
         review: review === undefined ? null : {
           status: review.status,
           reviewPass: review.reviewPass ?? 1,

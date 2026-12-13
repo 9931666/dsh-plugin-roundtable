@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness 插件">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.12-blue" alt="v1.0.0-rc.12">
+  <img src="https://img.shields.io/badge/version-v1.0.0--rc.15-blue" alt="v1.0.0-rc.15">
   <img src="https://img.shields.io/badge/host-0.2.2--rc.5-202724" alt="Harness 0.2.2-rc.5">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -39,6 +39,22 @@
 | **汇聚网关** | 所有发言经过确定性结构化归并，主持人一键拉取摘要，上下文不被十份报告淹没。 |
 | **代理思考** | 黑盒干活模型（视频/图片生成等）也有透明思考链：导演模型先写 `[DeepSeek 代理思考]` 再翻译参数，UI 全程标注 `[渲染中]`。 |
 | **人类决策卡片** | 专家分歧或需要拍板时，主持人发起决策、会议暂停，你来选方案 A / B 或自定义输入。 |
+
+### 思考路径与界面（v1.0.0-rc.15）
+| 能力 | 说明 |
+| --- | --- |
+| **代理思考真正可见** | 此前 `kind` **没有穿过快照边界**，`proxy-thinking`（给黑盒模型准备的思考链）在界面上与普通发言混排——功能其实从未接通。现在它在右栏独立呈现（虚竖线 / 斜体 / 彩色标签），一眼能分出"这是推理过程"还是"这是结论"。 |
+| **看专家的思考路径** | 每条发言旁有「看思考路径」：展开后按 **推理过程 → 当时状态 → 下一步建议** 排列。此前界面只拿到压缩后的一行结论，**推理根本没到浏览器**。现在快照带出原文，看到的是"它为什么这么说"。 |
+| **右栏决策账本面板** | 新增可开关面板，逐条列出未裁决主张（提出者 / 轮次 / 归类）。与画布提醒条分工：提醒条只说"还有几条"，面板给完整清单。 |
+
+### 决策账本（v1.0.0-rc.13）
+| 能力 | 说明 |
+| --- | --- |
+| **会议结论可追溯** | 专家的每条 `[核心产出]` 自动变成一条**带 id 的主张**（`{发言id}#n`，可反查原文），每条都追一个去向：**采纳 / 驳回 / 搁置 / 未裁决**。会开完了不是"一大段流水账"，而是一张能拿去催办的表。 |
+| **未裁决必须显式暴露** | `open`（没人管）与 `parked`（明确决定先不处理）**刻意分开**。`roundtable_status` 逐条列出未裁决项，拓扑页出现提醒条，导出表里未裁决排在第一行——一个"7 条未裁决"的数字会被无视，把 7 条摆出来才有东西可处理。 |
+| **专家可以请求拍板** | 专家登记主张时 `needs_decision=true`，主持人下一轮冒泡成决策卡。专家**不直接弹卡**：那会绕过主持人的统一编排，也会让你在毫无上下文时被突然打断。 |
+| **你拍板，账本自动记账** | 决策卡带 `claim_ids` 时，你回应过的主张自动结算并记为「用户裁决」；**读不懂的、没回应的保持未裁决**——一张卡被回答，不等于卡上每条都被裁决了。 |
+| **零 token** | 拆分与归类全是确定性本地逻辑，不调 LLM。宁可少记，不可编造：没有 `[核心产出]` 就一条都不产。 |
 
 ### 针锋相对评审
 | 能力 | 说明 |
@@ -243,8 +259,10 @@ git pull && pnpm build
 | `roundtable_speak` | 发言写入会议记录（可定向，不填交网关） |
 | `roundtable_send_message` | 直达消息（平等模式专家互辩） |
 | `roundtable_summarize` | 拉取汇聚网关结构化摘要 |
-| `roundtable_request_decision` | 暂停会议、请求人类决策 |
-| `roundtable_status` | 会议全景（节点活动、连线、预算、待决策、待办行为记录、**知识库缓存命中/失效**） |
+| `roundtable_request_decision` | 暂停会议、请求人类决策（可选 `claim_ids`：用户拍板后**自动结算**对应主张并记为「用户裁决」；读不懂/没回应的保持未裁决） |
+| `roundtable_claim` | **决策账本**：登记一条主张（proposal / risk / question）。主持人或专家均可用（参与者校验）；`needs_decision=true` 让专家请求人拍板，主持人下一轮冒泡成决策卡。按内容幂等 |
+| `roundtable_adjudicate` | 给一条主张记裁决（accepted / rejected / parked）。**理由必填**；`adjudged_by` 默认 `captain`，`user` 只在你确实表过态时用 |
+| `roundtable_status` | 会议全景（节点活动、连线、预算、待决策、待办行为记录、**知识库缓存命中/失效**、**决策账本与未裁决主张**、**专家上下文压力**） |
 | `roundtable_actions_clear` | 清空用户的待办行为记录（UI 改专家后主持人执行完清空）；返回 `{cleared, malformed}`，`malformed > 0` 表示有操作因坏行丢失、必须告知用户 |
 | `roundtable_set_budget` | 调整预算 / 闭麦恢复 |
 | `roundtable_proxy_think` | 代理思考：导演为黑盒模型做思考铺垫 + 参数翻译 |
@@ -252,7 +270,7 @@ git pull && pnpm build
 | `roundtable_collect_review` | 收集红队专家发言为观点（LLM 拆分含证据分级，失败本地兜底），打开评审弹窗 |
 | `roundtable_finish_review` | 结束本轮评审（→ done），附修订说明；闭环复审由此进入下一轮 |
 | `roundtable_export_review` | 导出完整评审记录（多轮/观点/表态/驳回理由/修订对照）为 Markdown 交付物 |
-| `roundtable_export_meeting` | 导出**整场会议**（元数据头/议题/专家/决策/逐轮发言/评审/用户调整）为 Markdown，并写入 `<meetingDir>/export.md`（传 `save: false` 只取文本） |
+| `roundtable_export_meeting` | 导出**整场会议**（元数据头/议题/专家/决策/**决策账本**/逐轮发言/评审/用户调整）为 Markdown，并写入 `<meetingDir>/export.md`（传 `save: false` 只取文本）。账本章节里**未裁决的主张排在第一行** |
 | `roundtable_kb_digest` | 记下某个知识库文件的要点摘要（插件自己 `stat` 出 `size`/`mtime` 作失效键）；下次 `roundtable_status` 显示 `[HIT]` 即可复用而不重读 |
 | `roundtable_close` | 结束会议（记录保留） |
 

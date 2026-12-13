@@ -58,6 +58,15 @@ export interface MeetingRealUsage {
   measuredSessions: number
   /** Child sessions that exist but could not be measured (cold / not live). */
   unmeasuredSessions: number
+  /**
+   * Provider-reported usage of the CAPTAIN session, when measurable.
+   *
+   * 为什么必须单独给出来：这个模块早先的注释自己测过 —— 真实会议里
+   * **主持人自己的发言就吃掉 38.9%（某一场 73.4%）**。只统计专家会话会
+   * 系统性低估，而且低估的正好是最大的一块。这里**不并进 `measuredTotal`**
+   * （那会让"专家成本"这个既有语义变味），而是并列给出，由调用方决定怎么讲。
+   */
+  captainTotal?: number
 }
 
 /** Structural read face of the host projection service. */
@@ -131,7 +140,11 @@ export function liveSessionPressure(ctx: Context, sessionId: string): SessionPre
  * agent are counted as `unmeasuredSessions` so the caller can say "3 of 5
  * measured" instead of silently reporting a too-small total.
  */
-export function meetingRealUsage(ctx: Context, sessionIds: readonly string[]): MeetingRealUsage {
+export function meetingRealUsage(
+  ctx: Context,
+  sessionIds: readonly string[],
+  captainSessionId = '',
+): MeetingRealUsage {
   const seen = new Set<string>()
   let measuredTotal = 0
   let measuredSessions = 0
@@ -147,5 +160,28 @@ export function meetingRealUsage(ctx: Context, sessionIds: readonly string[]): M
     measuredTotal += usage.total
     measuredSessions += 1
   }
-  return { measuredTotal, measuredSessions, unmeasuredSessions }
+  // 主持人单独测、单独报：它吃掉的往往比任何一位专家都多，漏掉它就是系统性低估。
+  const captainUsage = captainSessionId === '' ? undefined : liveSessionUsage(ctx, captainSessionId)
+  return {
+    measuredTotal,
+    measuredSessions,
+    unmeasuredSessions,
+    ...(captainUsage !== undefined ? { captainTotal: captainUsage.total } : {}),
+  }
+}
+
+/**
+ * 单个会话的上下文压力（provider 锚定，`undefined` = 测不到）。
+ *
+ * 这是比 token 预算更早的一个信号：预算说的是"花了多少"，压力说的是
+ * "这位专家的下一次请求还装不装得下"。`ratio > 0.8` 时，主持人下一轮
+ * 就该缩减转发内容，而不是等它自己失忆。
+ */
+export function sessionPressureOf(ctx: Context, sessionId: string): (SessionPressure & { ratio: number }) | undefined {
+  const pressure = liveSessionPressure(ctx, sessionId)
+  if (pressure === undefined) return undefined
+  const window = pressure.contextWindow > 0 ? pressure.contextWindow : 0
+  const used = pressure.projectedTokens > 0 ? pressure.projectedTokens : pressure.pressureTokens
+  const ratio = window > 0 ? Math.min(1, used / window) : 0
+  return { ...pressure, ratio }
 }

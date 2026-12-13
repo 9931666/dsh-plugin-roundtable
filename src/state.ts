@@ -13,7 +13,7 @@
 import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import type { FeedbackEntry, KbDigestEntry, KbDigestFile, Meeting, MeetingUtterance, ReviewRecord, UserAction } from './types.ts'
+import type { FeedbackEntry, KbDigestEntry, KbDigestFile, Meeting, MeetingClaim, MeetingUtterance, ReviewRecord, UserAction } from './types.ts'
 
 /** Stable directory id from a display name (keeps CJK, lowercases latin). */
 export function sanitizeKey(value: string): string {
@@ -144,8 +144,10 @@ function userActionsLockKey(stateRoot: string, meetingId: string): string {
  *  版本号可供分支。 */
 export async function readMeeting(stateRoot: string, meetingId: string): Promise<Meeting | undefined> {
   try {
-    const raw = await readFile(join(stateRoot, meetingId, 'meeting.json'), 'utf8')
-    return normalizeMeeting(JSON.parse(raw) as Meeting)
+    // stat 缓存（P1-3）：快照路由 1s 一次、每场会议都读它，而它只有在
+    // 主持人/专家改会议时才变 —— 这正是 stat 缓存最理想的形态。
+    const raw = await readJsonCached<Meeting>(join(stateRoot, meetingId, 'meeting.json'))
+    return raw === undefined ? undefined : normalizeMeeting(raw)
   } catch (error: unknown) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
     throw error
@@ -170,16 +172,28 @@ export async function writeMeeting(stateRoot: string, meeting: Meeting): Promise
 
 /** 当前 `meeting.json` 的形状版本。加字段/改语义时递增，并在
  *  {@link MEETING_MIGRATIONS} 补一条从「前一版」升上来的函数。 */
-export const CURRENT_MEETING_SCHEMA_VERSION = 1
+/**
+ * 当前数据格式版本。
+ *
+ * - **1**：初版（`meeting.json` 形状由 v0.2.36 之前定下）。
+ * - **2**（2026-12-06）：决策账本。新增 `MeetingDecision.claimIds` 与
+ *   `<meetingDir>/claims.jsonl`。两者都是**可选/追加**形状：v1 文件里既没有
+ *   `claimIds` 也没有 `claims.jsonl`，读出来就是"账本为空"，语义正确，
+ *   所以 v1→v2 的迁移函数是恒等（不改任何字段）——但版本号仍然递增，
+ *   因为它如实记录了"这份文件由支持账本的版本写出"。
+ */
+export const CURRENT_MEETING_SCHEMA_VERSION = 2
 
 /**
  * 相邻版本迁移表：键 = 源版本，值 = 把该版本升到「源版本 + 1」的函数。
  *
- * 当前 1 就是最新版，所以表为空——**这不是占位符**：把机制先建起来，是为了
- * 让下一次改形状时只需要「加一条函数 + 递增常量」，而不是像 review.json 那样
- * 等到不得不迁移时才回头补一套。
+ * 1→2 是**恒等迁移**，这是刻意的：账本是纯追加形状，老会议不需要被改写
+ * 一个字节，只需要一个版本号让后续代码能判断"这份数据来自哪个世代"。
+ * 真正的形状补齐发生在 {@link withMeetingDefaults}（幂等、只补不改）。
  */
-const MEETING_MIGRATIONS: Readonly<Record<number, (meeting: Meeting) => Meeting>> = {}
+const MEETING_MIGRATIONS: Readonly<Record<number, (meeting: Meeting) => Meeting>> = {
+  1: (meeting) => meeting,
+}
 
 /** 每个会话只播报一次迁移告警，避免 1 秒轮询的快照把日志刷爆。 */
 const notifiedMeetingMigrations = new Set<string>()
@@ -194,6 +208,12 @@ function withMeetingDefaults(meeting: Meeting): Meeting {
   if (!Array.isArray(meeting.decisions)) meeting.decisions = []
   if (typeof meeting.round !== 'number' || !Number.isFinite(meeting.round)) meeting.round = 0
   if (typeof meeting.charter !== 'string') meeting.charter = ''
+  // v2：决策卡的 `claimIds` 可能缺失或含脏值；滤掉非字符串，避免脏 id 进裁决匹配。
+  for (const decision of meeting.decisions) {
+    if (!Array.isArray(decision.claimIds)) continue
+    decision.claimIds = decision.claimIds.filter((id) => typeof id === 'string' && id !== '')
+    if (decision.claimIds.length === 0) delete decision.claimIds
+  }
   const budget = meeting.budget as Partial<Meeting['budget']> | undefined
   meeting.budget = {
     maxRounds: typeof budget?.maxRounds === 'number' ? budget.maxRounds : 10,
@@ -385,10 +405,240 @@ export interface UserActionsReport {
   malformed: number
 }
 
+// ------------------------------------------------------- 决策账本（claims）
+
+/** Lock key serializing `claims.jsonl` appends for one meeting. */
+function claimsLockKey(stateRoot: string, meetingId: string): string {
+  return `claims:${stateRoot}:${meetingId}`
+}
+
+/** Result of parsing `claims.jsonl`. */
+export interface ClaimsReport {
+  claims: MeetingClaim[]
+  /** Unparseable lines that were dropped — must be surfaced, never hidden. */
+  malformed: number
+}
+
+/**
+ * Read every claim of one meeting (newest last).
+ *
+ * **坏行被计数而不是被吞掉**：账本的全部价值是"每一条都有人负责"，
+ * 一条主张因为半行 JSON 而消失、且没人知道，正好是这个功能要防的事。
+ * 与 `user-actions.jsonl` 同一套纪律（A2）。
+ */
+export async function readClaims(stateRoot: string, meetingId: string): Promise<ClaimsReport> {
+  try {
+    const raw = await readFile(join(meetingDirOf(stateRoot, meetingId), 'claims.jsonl'), 'utf8')
+    const claims: MeetingClaim[] = []
+    let malformed = 0
+    for (const line of raw.split(/\r?\n/)) {
+      if (line.trim() === '') continue
+      try {
+        const parsed = JSON.parse(line) as MeetingClaim
+        // 形状校验只到"能不能用"为止：id/status 不对的条目等于坏行。
+        if (typeof parsed?.id !== 'string' || typeof parsed?.status !== 'string') {
+          malformed += 1
+          continue
+        }
+        claims.push(parsed)
+      } catch {
+        malformed += 1
+      }
+    }
+    return { claims, malformed }
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { claims: [], malformed: 0 }
+    throw error
+  }
+}
+
+/** 只读的账本（忽略坏行计数）—— 给快照/状态用。 */
+export async function readClaimList(stateRoot: string, meetingId: string): Promise<MeetingClaim[]> {
+  return (await readClaims(stateRoot, meetingId)).claims
+}
+
+/**
+ * 通用 JSON 读盘缓存：以 `stat(size + mtimeMs)` 为失效键。
+ *
+ * ## 为什么需要
+ *
+ * 快照路由每 1s 被拉一次，而 `collectMeetingSnapshots` 对**每场会议**要读
+ * `meeting.json` + `transcript.jsonl` + `user-actions.jsonl` + `review.json` 四份文件。
+ * 三周前只给 transcript 补了 stat 缓存（M6），另外三份至今仍是"每次全量读 + 全量 parse"
+ * —— 同一个洞、不同的文件。这里把它抽成通用件，四份共用一个失效语义。
+ *
+ * ## 为什么只缓存**解析结果**，不缓存 io 本身
+ *
+ * `stat` 仍然每次都发（一次 syscall，纳秒级）；被省掉的是 readFile + JSON.parse。
+ * 会议文件普遍小于几十 KB，但 transcript 可以到 MB 级，`parse` 才是主线程上
+ * 真正贵的那一步。
+ *
+ * ## 失效键为什么是 size + mtimeMs
+ *
+ * 原子写（tmp + rename）会改变 mtime，append 会改变 size —— 两种写入路径都会
+ * 落到至少一个键上。**只**依赖 mtime 的做法在"同一毫秒内既读又写"的边缘会漏，
+ * 加上 size 后那类漏检几乎不可能同时发生。
+ */
+interface JsonCacheEntry {
+  size: number
+  mtimeMs: number
+  value: unknown
+}
+
+const JSON_CACHE_LIMIT = 128
+const jsonCache = new Map<string, JsonCacheEntry>()
+
+/** Read + parse one JSON file with a stat-keyed cache; `undefined` when the file is gone. */
+export async function readJsonCached<T>(file: string): Promise<T | undefined> {
+  let info
+  try {
+    info = await stat(file)
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      jsonCache.delete(file)
+      return undefined
+    }
+    throw error
+  }
+  const hit = jsonCache.get(file)
+  if (hit !== undefined && hit.size === info.size && hit.mtimeMs === info.mtimeMs) {
+    return hit.value as T
+  }
+  let raw: string
+  try {
+    raw = await readFile(file, 'utf8')
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      jsonCache.delete(file)
+      return undefined
+    }
+    throw error
+  }
+  // 解析失败**不缓存**，也不在这里吞掉：调用方（readMeeting 等）有自己的
+  // "坏文件该怎么降级"策略，缓存层不该替它决定。
+  const value = JSON.parse(raw) as T
+  if (jsonCache.size >= JSON_CACHE_LIMIT) {
+    const oldest = jsonCache.keys().next()
+    if (!oldest.done) jsonCache.delete(oldest.value)
+  }
+  jsonCache.set(file, { size: info.size, mtimeMs: info.mtimeMs, value })
+  return value
+}
+
+/** Drop one cached entry (meeting deleted / rewritten). */
+export function forgetJsonCache(file: string): void {
+  jsonCache.delete(file)
+}
+
+/** 读取「已解析结果」缓存（jsonl 等多行文件用）；文件不存在或已变 → undefined。 */
+async function readParsedCached<T>(file: string): Promise<T | undefined> {
+  let info
+  try {
+    info = await stat(file)
+  } catch {
+    jsonCache.delete(file)
+    return undefined
+  }
+  const hit = jsonCache.get(file)
+  if (hit === undefined || hit.size !== info.size || hit.mtimeMs !== info.mtimeMs) return undefined
+  return hit.value as T
+}
+
+/** 写入「已解析结果」缓存（调用方刚 stat 过并解析完）。 */
+async function rememberParsed<T>(file: string, value: T): Promise<void> {
+  try {
+    const info = await stat(file)
+    if (jsonCache.size >= JSON_CACHE_LIMIT) {
+      const oldest = jsonCache.keys().next()
+      if (!oldest.done) jsonCache.delete(oldest.value)
+    }
+    jsonCache.set(file, { size: info.size, mtimeMs: info.mtimeMs, value })
+  } catch {
+    // stat 失败（文件刚被删）→ 不缓存，下次重新解析即可。
+  }
+}
+
+/** 追加一条主张，返回是否真的写入（同 id 已存在则不重复写）。 */
+export async function appendClaim(stateRoot: string, meetingId: string, claim: MeetingClaim): Promise<boolean> {
+  return withMeetingLock(claimsLockKey(stateRoot, meetingId), async () => {
+    const existing = await readClaims(stateRoot, meetingId)
+    if (existing.claims.some((item) => item.id === claim.id)) return false
+    const dir = meetingDirOf(stateRoot, meetingId)
+    await mkdir(dir, { recursive: true })
+    await appendFile(join(dir, 'claims.jsonl'), JSON.stringify(claim) + '\n', 'utf8')
+    return true
+  })
+}
+
+/** 批量追加（派生主张用）：一次锁内完成，避免 N 次读盘去重。 */
+export async function appendClaims(
+  stateRoot: string,
+  meetingId: string,
+  claims: readonly MeetingClaim[],
+): Promise<number> {
+  if (claims.length === 0) return 0
+  return withMeetingLock(claimsLockKey(stateRoot, meetingId), async () => {
+    const existing = await readClaims(stateRoot, meetingId)
+    const seen = new Set(existing.claims.map((item) => item.id))
+    const fresh = claims.filter((claim) => {
+      if (seen.has(claim.id)) return false
+      seen.add(claim.id)
+      return true
+    })
+    if (fresh.length === 0) return 0
+    const dir = meetingDirOf(stateRoot, meetingId)
+    await mkdir(dir, { recursive: true })
+    await appendFile(join(dir, 'claims.jsonl'), fresh.map((claim) => `${JSON.stringify(claim)}\n`).join(''), 'utf8')
+    return fresh.length
+  })
+}
+
+/** 裁决结论：去向 + 裁决者 + 依据。 */
+export interface ClaimVerdict {
+  status: Exclude<MeetingClaim['status'], 'open'>
+  adjudgedBy: NonNullable<MeetingClaim['adjudgedBy']>
+  reason?: string
+}
+
+/**
+ * 给一条主张记上裁决（**整体重写文件**，因为 JSONL 是追加语义而这里是修改）。
+ *
+ * 重写走 `writeTextAtomic`（同目录 tmp + rename），并全程持锁：
+ * 账本是最不该被写坏的文件之一。找不到该 id 时返回 `undefined`，
+ * 由调用方如实告诉用户"这条主张不存在"，而不是假装成功。
+ */
+export async function adjudicateClaim(
+  stateRoot: string,
+  meetingId: string,
+  claimId: string,
+  verdict: ClaimVerdict,
+  now = Date.now(),
+): Promise<MeetingClaim | undefined> {
+  return withMeetingLock(claimsLockKey(stateRoot, meetingId), async () => {
+    const report = await readClaims(stateRoot, meetingId)
+    const target = report.claims.find((claim) => claim.id === claimId)
+    if (target === undefined) return undefined
+    target.status = verdict.status
+    target.adjudgedBy = verdict.adjudgedBy
+    target.adjudgedAt = now
+    if (verdict.reason !== undefined && verdict.reason !== '') target.reason = verdict.reason
+    else delete target.reason
+    const text = report.claims.map((claim) => `${JSON.stringify(claim)}\n`).join('')
+    await writeTextAtomic(join(meetingDirOf(stateRoot, meetingId), 'claims.jsonl'), text)
+    return target
+  })
+}
+
 /** Read every pending user action, counting rather than hiding bad lines. */
 export async function readUserActionsReport(stateRoot: string, meetingId: string): Promise<UserActionsReport> {
+  const file = join(stateRoot, meetingId, 'user-actions.jsonl')
   try {
-    const raw = await readFile(join(stateRoot, meetingId, 'user-actions.jsonl'), 'utf8')
+    // stat 缓存（P1-3）：缓存的是**解析结果**（actions + malformed 计数），
+    // 文件没变时两者当然都不变。这里不能直接套 readJsonCached —— 那是"整文件
+    // 一个 JSON"的语义，而 jsonl 是多行。
+    const cached = await readParsedCached<UserActionsReport>(file)
+    if (cached !== undefined) return cached
+    const raw = await readFile(file, 'utf8')
     const actions: UserAction[] = []
     let malformed = 0
     for (const line of raw.split(/\r?\n/)) {
@@ -399,7 +649,9 @@ export async function readUserActionsReport(stateRoot: string, meetingId: string
         malformed += 1
       }
     }
-    return { actions, malformed }
+    const report: UserActionsReport = { actions, malformed }
+    await rememberParsed(file, report)
+    return report
   } catch (error: unknown) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { actions: [], malformed: 0 }
     throw error
@@ -437,8 +689,8 @@ export async function clearUserActions(
  *  persists the upgraded shape). */
 export async function readReview(stateRoot: string, meetingId: string): Promise<ReviewRecord | undefined> {
   try {
-    const raw = await readFile(join(meetingDirOf(stateRoot, meetingId), 'review.json'), 'utf8')
-    return normalizeReview(JSON.parse(raw) as ReviewRecord)
+    const raw = await readJsonCached<ReviewRecord>(join(meetingDirOf(stateRoot, meetingId), 'review.json'))
+    return raw === undefined ? undefined : normalizeReview(raw)
   } catch (error: unknown) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
     throw error

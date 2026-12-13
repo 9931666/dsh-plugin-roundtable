@@ -1,6 +1,6 @@
 {
   "name": "@y9931666/dsh-plugin-roundtable",
-  "version": "1.0.0-rc.12",
+  "version": "1.0.0-rc.15",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -82,8 +82,8 @@
     "verify:package": "node scripts/verify-package.mjs",
     "doctor": "node scripts/doctor.mjs",
     "release": "node scripts/release.mjs",
-    "guard:lockfile": "node scripts/check-lockfile.mjs",
-    "publish:guard": "node scripts/check-lockfile.mjs && node scripts/compatibility.mjs && node scripts/verify-package.mjs --strict && node scripts/release.mjs"
+    "guard:lockfile": "node scripts/compatibility.mjs",
+    "publish:guard": "node scripts/compatibility.mjs && node scripts/verify-package.mjs --strict && node scripts/release.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",

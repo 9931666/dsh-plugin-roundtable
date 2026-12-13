@@ -17,6 +17,24 @@ export type RoundTableKey =
   | 'tokensBudget'
   | 'pendingDecision'
   | 'pendingDecisionOptions'
+  | 'ledgerTag'
+  | 'ledgerOpen'
+  | 'ledgerDecided'
+  | 'logKindThinking'
+  | 'logKindRetrieval'
+  | 'logShowPath'
+  | 'logHidePath'
+  | 'logPathReasoning'
+  | 'logPathStatus'
+  | 'logPathNext'
+  | 'logPathUnavailable'
+  | 'ledgerPanelTitle'
+  | 'ledgerPanelEmpty'
+  | 'ledgerMore'
+  | 'ledgerAllDone'
+  | 'claimKindProposal'
+  | 'claimKindRisk'
+  | 'claimKindQuestion'
   | 'gatewayDigest'
   | 'noDigest'
   | 'edgeSetForward'
@@ -257,6 +275,24 @@ export const zh: Record<RoundTableKey, string> = {
   tokensBudget: 'Token',
   pendingDecision: '待人类决策',
   pendingDecisionOptions: '选项',
+  ledgerTag: '决策账本',
+  ledgerOpen: '还有 {n} 条主张没有去向',
+  ledgerDecided: '已定 {a}/{t}',
+  logKindThinking: '代理思考',
+  logKindRetrieval: '检索',
+  logShowPath: '看思考路径',
+  logHidePath: '收起',
+  logPathReasoning: '推理过程',
+  logPathStatus: '当时状态',
+  logPathNext: '下一步建议',
+  logPathUnavailable: '这是一条旧快照，没有保存发言原文；完整内容可在会议导出里查看。',
+  ledgerPanelTitle: '决策账本',
+  ledgerPanelEmpty: '还没有登记任何主张。专家发言里的 [核心产出] 会自动进账本。',
+  ledgerMore: '还有 {n} 条未裁决，完整账本见会议导出。',
+  ledgerAllDone: '全部主张都有去向。',
+  claimKindProposal: '主张',
+  claimKindRisk: '风险',
+  claimKindQuestion: '待澄清',
   gatewayDigest: '汇聚网关 · 结构化摘要',
   noDigest: '（暂无发言）',
   edgeSetForward: '设为单向通道',
@@ -493,6 +529,24 @@ export const en: Record<RoundTableKey, string> = {
   tokensBudget: 'Tokens',
   pendingDecision: 'Awaiting human decision',
   pendingDecisionOptions: 'Options',
+  ledgerTag: 'Decision ledger',
+  ledgerOpen: '{n} claim(s) with no verdict',
+  ledgerDecided: 'settled {a}/{t}',
+  logKindThinking: 'Service Layer',
+  logKindRetrieval: 'KB',
+  logShowPath: 'Show thinking',
+  logHidePath: 'Collapse',
+  logPathReasoning: 'Reasoning',
+  logPathStatus: 'State at the time',
+  logPathNext: 'Suggested next step',
+  logPathUnavailable: 'This utterance comes from an older snapshot and its full text was not kept; the export has it.',
+  ledgerPanelTitle: 'Decision ledger',
+  ledgerPanelEmpty: 'No claims yet. Every [核心产出] bullet lands here automatically.',
+  ledgerMore: '{n} more undecided — see the meeting export for the full ledger.',
+  ledgerAllDone: 'Every claim has a verdict.',
+  claimKindProposal: 'Proposal',
+  claimKindRisk: 'Risk',
+  claimKindQuestion: 'Question',
   gatewayDigest: 'Aggregation gateway · structured digest',
   noDigest: '(no contributions yet)',
   edgeSetForward: 'Set forward',

@@ -16,12 +16,18 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { Meeting, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
+import type { Meeting, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
 import { ACTIVE_NODE_STATUSES, AGGREGATOR_KEY, CAPTAIN_KEY } from './types.ts'
 import {
+  adjudicateClaim,
+  appendClaim,
+  appendClaims,
+  appendUserAction,
   appendUtterance,
   clearUserActions,
   meetingDirOf,
+  readClaimList,
+  readClaims,
   readKbDigest,
   readMeeting,
   readReview,
@@ -37,12 +43,14 @@ import {
   writeReview,
   writeTextAtomic,
 } from './state.ts'
+import { CLAIM_KIND_LABEL, CLAIM_STATUS_LABEL, classifyClaim, deriveClaims, renderClaimLedger, summarizeTally, tallyClaims } from './claims.ts'
+import { settleDecisionCard } from './claim-verdict.ts'
 import { evaluateKbDigests, mergeKbDigestEntry } from './kb-digest.ts'
 import { PLUGIN_ID, HARNESS_RANGE } from './version.ts'
 import { buildCharter } from './charter.ts'
 import { aggregateUtterances, extractCore } from './aggregator.ts'
 import { forgetNodeChild, reconcileNodeLiveness, registerNodeChild } from './node-events.ts'
-import { meetingRealUsage } from './token-usage.ts'
+import { meetingRealUsage, sessionPressureOf } from './token-usage.ts'
 import { proxyThinkingPrompt } from './proxy-thinking.ts'
 import { assertUsable, beginRound, budgetExceeded, estimateTokens, markMuted } from './budget.ts'
 import { deliverToNode, interruptNode, spawnNode, steerCaptain, type MemberRuntimeConfig } from './members.ts'
@@ -95,6 +103,18 @@ function requireCaptain(exec: { agent?: Agent }): Agent {
     throw new Error('roundtable tools require a calling agent (exec.agent was undefined)')
   }
   return exec.agent
+}
+
+/**
+ * 账本工具的调用者守卫：**主持人或会议内专家**都可以用。
+ *
+ * 与 `requireCaptain` 的区别是有意的：决策账本记录的是"会议里谁说了什么、谁怎么定的"，
+ * 专家登记自己的主张正是账本的信息来源。真正的权限边界不在这个函数里，
+ * 而在 `requireFreshParticipant` —— 它校验调用者**确实是这场会议的参与者**，
+ * 非参与者在下面第一步就会被拒。
+ */
+function requireAnyParticipant(exec: { agent?: Agent }): Agent {
+  return requireCaptain(exec)
 }
 
 /** The captain's workspace directory (meeting state root parent). */
@@ -293,6 +313,17 @@ async function recordUtterance(
   meeting.updatedAt = Date.now()
   await appendUtterance(stateRoot, meeting.id, full)
   await writeMeeting(stateRoot, meeting)
+  // 决策账本：每条发言的 `[核心产出]` 自动派生主张（确定性、零 token）。
+  //
+  // 放在这里而不是各工具里，是因为所有发言都必须经过 `recordUtterance` ——
+  // 放在入口处就不可能漏。派生失败绝不阻断发言：账本是**旁路**，
+  // 发言本身才是会议的主干，一个记账 bug 不该让会议开不下去。
+  try {
+    const derived = deriveClaims(full)
+    if (derived.length > 0) await appendClaims(stateRoot, meeting.id, derived)
+  } catch {
+    // 静默是刻意的：账本降级不影响会议，但也不假装记上了（readClaims 会显示真相）。
+  }
   return full
 }
 
@@ -1115,6 +1146,11 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         items: { type: 'string' },
         description: 'Option labels (e.g. ["方案 A：模块化", "方案 B：一体化"]). The user may also type a custom answer.',
       },
+      claim_ids: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Optional claim ids this card decides. After the answer they are settled with adjudgedBy="user"; anything unreadable stays open — the ledger never guesses. Omit for a process question.',
+      },
       multi_select: {
         type: 'boolean',
         description: 'Let the user tick MORE THAN ONE option in a single card. Use it for "which of these findings are real?" (review endorsements, defect shortlists) instead of asking one card per item — the selected labels come back joined by " · ". Leave it off for "pick one plan" decisions.',
@@ -1128,6 +1164,19 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           decision_id: { type: 'string', required: true },
           chosen: { type: 'string', required: true },
           custom_answer: { type: 'string' },
+          claims_settled: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                status: { type: 'string', required: true },
+              },
+            },
+            description: 'Claims this answer actually settled. Anything in claim_ids that is missing here stayed open — the ledger never guesses an answer it could not read.',
+          },
+          claims_left_open: { type: 'integer', description: 'How many of the attached claim_ids remain undecided (no legible answer for them).' },
         },
       },
       render: (_args, value) => [{
@@ -1145,12 +1194,18 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const optionLabels = Array.isArray(args.options)
         ? (args.options as unknown[]).map((option) => String(option).trim()).filter((option) => option !== '')
         : []
+      // 账本挂接：卡片上可以声明「这张卡在裁决哪几条主张」。
+      // 只收字符串 id，不存在的主张 id 在结算时自然匹配不到（不会凭空造条目）。
+      const claimIds = Array.isArray(args.claim_ids)
+        ? (args.claim_ids as unknown[]).map((id) => String(id).trim()).filter((id) => id !== '')
+        : []
       const decision: MeetingDecision = {
         id: randomUUID(),
         question,
         options: optionLabels,
         status: 'pending',
         ts: Date.now(),
+        ...(claimIds.length > 0 ? { claimIds } : {}),
       }
       await withCaptainLock(stateRoot, located.id, captain.id, 'request decisions', async (fresh) => {
         fresh.decisions.push(decision)
@@ -1197,11 +1252,186 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         }
         await writeMeeting(stateRoot, fresh)
       })
+      // 账本结算：用户拍了板，就把他真正回应过的主张记上「谁定的、怎么定的」。
+      // 三条铁律都在 settleDecisionCard 里：读不懂不结、没回应不结、裁决者恒为 user。
+      const settled: { id: string; status: string }[] = []
+      if (claimIds.length > 0) {
+        const claims = await readClaimList(stateRoot, located.id)
+        const adjudications = settleDecisionCard({
+          answer: `${chosen ?? ''} ${customAnswer ?? ''}`.trim(),
+          chosen: chosen ?? '',
+          customAnswer,
+          claims,
+          claimIds,
+        })
+        for (const adjudication of adjudications) {
+          const applied = await adjudicateClaim(stateRoot, located.id, adjudication.claimId, {
+            status: adjudication.status,
+            adjudgedBy: adjudication.adjudgedBy,
+            reason: adjudication.reason,
+          })
+          if (applied !== undefined) settled.push({ id: applied.id, status: applied.status })
+        }
+      }
       return {
         decision_id: decision.id,
         chosen: chosen ?? '(no selection)',
         ...(customAnswer !== undefined ? { custom_answer: customAnswer } : {}),
+        ...(claimIds.length > 0 ? { claims_settled: settled, claims_left_open: claimIds.length - settled.length } : {}),
       }
+    },
+  }))
+
+  // ------------------------------------------------------------ 决策账本
+  ctx.tools.register(defineTool({
+    name: 'roundtable_claim',
+    description: 'Put ONE claim (proposal / risk / question) on the meeting\'s decision ledger so it can be tracked to a verdict. Experts register what the meeting must decide; the captain registers what it wants on record. needs_decision=true asks the human — the claim is parked as pending and the captain raises the card, so experts never block. Idempotent by content.',
+    parameters: {
+      text: {
+        type: 'string',
+        required: true,
+        description: 'The claim in ONE sentence. No process narration.',
+      },
+      kind: {
+        type: 'string',
+        enum: ['proposal', 'risk', 'question'],
+        description: 'Claim kind; omit to classify from the wording.',
+      },
+      needs_decision: {
+        type: 'boolean',
+        description: 'Ask the human to settle THIS claim; the captain raises the card next round.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          claim_id: { type: 'string', required: true },
+          status: { type: 'string', required: true },
+          duplicate: { type: 'boolean', required: true },
+          ledger_open: { type: 'integer', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.duplicate === true
+          ? `Claim already on the ledger: ${value.claim_id} (status ${value.status}); ${value.ledger_open} claim(s) still undecided.`
+          : `Claim recorded: ${value.claim_id} (status ${value.status}); ${value.ledger_open} claim(s) still undecided.`,
+      }],
+    },
+    async execute(args, exec) {
+      const caller = requireAnyParticipant(exec)
+      const stateRoot = stateRootOf(workspaceOf(caller), config.stateDir)
+      const located = await locateParticipantMeeting(stateRoot, caller.id)
+      const text = String(args.text ?? '').trim()
+      if (text === '') throw new Error('text must not be empty')
+      const kindArg = typeof args.kind === 'string' ? args.kind : ''
+      const kind = kindArg === 'proposal' || kindArg === 'risk' || kindArg === 'question'
+        ? kindArg
+        : classifyClaim(text)
+      const claim = await withMeetingLock(meetingLockKey(stateRoot, located.id), async () => {
+        const { meeting, identity } = await requireFreshParticipant(stateRoot, located.id, caller.id)
+        await assertUsablePersisting(stateRoot, meeting)
+        const existing = await readClaimList(stateRoot, located.id)
+        // 幂等按"去标点后的前 24 个实义字"：同一句话被说两遍不该记两条主张。
+        const key = text.replace(/[\s，,。.；;：:]+/gu, '').slice(0, 24)
+        const duplicate = existing.find((item) => item.text.replace(/[\s，,。.；;：:]+/gu, '').slice(0, 24) === key)
+        if (duplicate !== undefined) return { claim: duplicate, duplicate: true }
+        const speaker = identity.kind === 'captain' ? CAPTAIN_KEY : identity.name
+        const created: MeetingClaim = {
+          id: `${speaker}-${randomUUID().slice(0, 8)}#1`,
+          utteranceId: '',
+          by: speaker,
+          round: meeting.round,
+          text: text.length > 160 ? `${text.slice(0, 159)}…` : text,
+          kind,
+          status: 'open',
+          ts: Date.now(),
+        }
+        await appendClaim(stateRoot, located.id, created)
+        // 专家要求拍板 → 落一条待办，由主持人下一轮冒泡成决策卡。
+        // 专家**不直接**调用 request_decision：那会绕过主持人的统一编排，
+        // 也会让用户在毫无上下文时突然被弹一张卡。
+        if (args.needs_decision === true && identity.kind === 'node') {
+          await appendUserAction(stateRoot, located.id, {
+            id: randomUUID(),
+            kind: 'claim-decision',
+            nodeKey: speaker,
+            text: created.id,
+            ts: Date.now(),
+          } as UserAction)
+        }
+        return { claim: created, duplicate: false }
+      })
+      const all = await readClaimList(stateRoot, located.id)
+      return {
+        claim_id: claim.claim.id,
+        status: claim.claim.status,
+        duplicate: claim.duplicate,
+        ledger_open: tallyClaims(all).open,
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'roundtable_adjudicate',
+    description: 'Record a verdict on ONE claim: accepted / rejected / parked. The reason is mandatory — a verdict without a reason is a mood, not a decision. adjudged_by defaults to "captain"; use "user" ONLY when the user actually said so, quoting them in reason. Settled claims are never overwritten: the ledger only moves forward.',
+    parameters: {
+      claim_id: { type: 'string', required: true, description: 'Claim id exactly as shown by the ledger or roundtable_claim.' },
+      status: {
+        type: 'string',
+        required: true,
+        enum: ['accepted', 'rejected', 'parked'],
+        description: 'accepted = adopt; rejected = explicitly no; parked = deliberately not now (a decision, not an omission).',
+      },
+      reason: { type: 'string', required: true, description: 'Why. For a user verdict, quote what the user said.' },
+      adjudged_by: {
+        type: 'string',
+        enum: ['captain', 'user'],
+        description: 'Who decided; default "captain". "user" asserts the human said so.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          claim_id: { type: 'string', required: true },
+          status: { type: 'string', required: true },
+          ledger_open: { type: 'integer', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `Claim ${value.claim_id} → ${value.status}; ${value.ledger_open} claim(s) still undecided.`,
+      }],
+    },
+    async execute(args, exec) {
+      const caller = requireAnyParticipant(exec)
+      const stateRoot = stateRootOf(workspaceOf(caller), config.stateDir)
+      const located = await locateParticipantMeeting(stateRoot, caller.id)
+      const claimId = String(args.claim_id ?? '').trim()
+      const status = args.status
+      if (status !== 'accepted' && status !== 'rejected' && status !== 'parked') {
+        throw new Error('status must be one of accepted / rejected / parked')
+      }
+      const reason = String(args.reason ?? '').trim()
+      if (reason === '') throw new Error('reason must not be empty — a verdict without a reason is not a decision')
+      await withMeetingLock(meetingLockKey(stateRoot, located.id), async () => {
+        const { meeting } = await requireFreshParticipant(stateRoot, located.id, caller.id)
+        await assertUsablePersisting(stateRoot, meeting)
+      })
+      const applied = await adjudicateClaim(stateRoot, located.id, claimId, {
+        status,
+        adjudgedBy: args.adjudged_by === 'user' ? 'user' : 'captain',
+        reason,
+      })
+      if (applied === undefined) {
+        throw new Error(`no claim with id "${claimId}" on this meeting's ledger — read the ledger from roundtable_status first`)
+      }
+      const all = await readClaimList(stateRoot, located.id)
+      return { claim_id: applied.id, status: applied.status, ledger_open: tallyClaims(all).open }
     },
   }))
 
@@ -1244,6 +1474,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const realUsage = meetingRealUsage(
         ctx,
         meeting.nodes.filter((node) => node.status !== 'removed' && node.id !== '').map((node) => node.id),
+        meeting.captainSessionId,
       )
       if (realUsage.measuredSessions > 0 && meeting.budget.usedTokensReal !== realUsage.measuredTotal) {
         try {
@@ -1257,6 +1488,11 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           // 缓存写失败绝不能影响状态查询。
         }
       }
+      // 决策账本：主持人每轮都能看见账本的全貌与缺口。
+      // `open_claims` 单独列出来（而不是只给计数），因为这个工具的价值是
+      // 让主持人**看见哪些主张还没人管**——只给一个数字，它会被忽略。
+      const ledger = await readClaims(stateRoot, meeting.id)
+      const tally = tallyClaims(ledger.claims)
       return {
         meeting_id: meeting.id,
         meeting_name: meeting.name,
@@ -1279,19 +1515,49 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           measured_total: realUsage.measuredTotal,
           measured_sessions: realUsage.measuredSessions,
           unmeasured_sessions: realUsage.unmeasuredSessions,
+          captain_total: realUsage.captainTotal ?? -1,
         },
+        ledger: {
+          ...tally,
+          summary: summarizeTally(tally),
+          malformed: ledger.malformed,
+        },
+        open_claims: ledger.claims
+          .filter((claim) => claim.status === 'open')
+          .map((claim) => ({
+            id: claim.id,
+            by: claim.by,
+            round: claim.round,
+            kind: claim.kind,
+            text: claim.text,
+          })),
         nodes: meeting.nodes
           .filter((node) => node.status !== 'removed')
-          .map((node) => ({
-            key: node.key,
-            role: node.role ?? '',
-            provider: node.provider ?? '',
-            model: node.model ?? '',
-            reasoning_effort: node.reasoningEffort ?? '',
-            status: node.status,
-            activity: activity.get(node.key) ?? 'unspawned',
-            last_error: node.lastError ?? '',
-          })),
+          .map((node) => {
+            // 上下文压力：比 token 预算更早的信号 —— 预算说"花了多少"，
+            // 压力说"这位专家的下一次请求还装不装得下"。测不到就给 undefined，
+            // 绝不用 0 冒充（那会让主持人以为它很空闲）。
+            const pressure = node.id === '' ? undefined : sessionPressureOf(ctx, node.id)
+            return {
+              key: node.key,
+              role: node.role ?? '',
+              provider: node.provider ?? '',
+              model: node.model ?? '',
+              reasoning_effort: node.reasoningEffort ?? '',
+              status: node.status,
+              activity: activity.get(node.key) ?? 'unspawned',
+              last_error: node.lastError ?? '',
+              ...(pressure !== undefined
+                ? {
+                    context_pressure: {
+                      projected_tokens: pressure.projectedTokens,
+                      window: pressure.contextWindow,
+                      ratio: Math.round(pressure.ratio * 100) / 100,
+                    },
+                  }
+                : {}),
+            }
+          }),
         edges: meeting.edges.map((edge) => ({
           id: edge.id,
           from: edge.from,
@@ -1756,7 +2022,8 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         const utterances = await readTranscript(stateRoot, fresh.id)
         const { actions } = await readUserActionsReport(stateRoot, fresh.id)
         const review = await readReview(stateRoot, fresh.id)
-        const markdown = renderMeetingMarkdown(fresh, utterances, actions, review)
+        const claims = await readClaimList(stateRoot, fresh.id)
+        const markdown = renderMeetingMarkdown(fresh, utterances, actions, review, claims)
         const bytes = Buffer.byteLength(markdown, 'utf8')
         if (args.save === false) return { markdown, saved_to: '', bytes }
         const file = join(meetingDirOf(stateRoot, fresh.id), 'export.md')
@@ -1954,6 +2221,17 @@ function renderStatus(value: Record<string, unknown>): string {
   const realLine = realMeasured === 0
     ? 'Real token usage: not measurable right now (provider-reported usage requires a live child session)'
     : `Real token usage (provider-reported): ${String(real.measured_total ?? 0)} tokens across ${realMeasured} expert session(s)${realMissing > 0 ? `; ${realMissing} not measurable` : ''}`
+  // 决策账本：未裁决的主张**逐条印出**，而不是只给计数。
+  // 一个"7 条未裁决"的数字会被无视；把 7 条摆出来，主持人才有东西可处理。
+  const ledger = (value.ledger ?? {}) as Record<string, unknown>
+  const openClaims = Array.isArray(value.open_claims) ? value.open_claims as Record<string, unknown>[] : []
+  const ledgerLine = `Decision ledger: ${String(ledger.summary ?? '—')}`
+  const ledgerLines = openClaims.length === 0
+    ? []
+    : [
+        ...openClaims.map((claim) => `  - [未裁决] ${String(claim.id)} ← ${String(claim.by)} R${String(claim.round)}（${CLAIM_KIND_LABEL[(String(claim.kind)) as keyof typeof CLAIM_KIND_LABEL] ?? String(claim.kind)}）：${String(claim.text)}`),
+        '  → 每条都要有去向：用 roundtable_request_decision（带 claim_ids）交给用户拍板，或 roundtable_adjudicate 写明理由自行裁决。',
+      ]
   const kbEntries = Array.isArray(kbDigest.entries) ? kbDigest.entries as Record<string, unknown>[] : []
   const kbListed = kbEntries.slice(0, KB_DIGEST_RENDER_LIMIT)
   const kbFull = value.kb_full === true
@@ -1964,6 +2242,8 @@ function renderStatus(value: Record<string, unknown>): string {
     `Knowledge base path: ${String(value.kb_path ?? '') === '' ? '(none)' : String(value.kb_path)}`,
     `Budget: ${String(budget.used_rounds)}/${String(budget.max_rounds)} rounds, ${String(budget.used_tokens)}/${String(budget.max_tokens)} tokens (spoken-text estimate only — NOT the real LLM spend)`,
     realLine,
+    ledgerLine,
+    ...ledgerLines,
     `Nodes (${nodes.length}):`,
     ...nodes.map((node) => {
       const effort = String(node.reasoning_effort ?? '')
@@ -1975,12 +2255,24 @@ function renderStatus(value: Record<string, unknown>): string {
         ? '\n      ⚠ 宿主已不认识该专家的子代理（消息会投进虚空，建议重加）'
         : ''
       const error = String(node.last_error ?? '')
-      return `${base}${orphan}${error === '' ? '' : `\n      ⚠ ${error}`}`
+      // 上下文压力：≥80% 时明确警告"它快装不下了"，主持人据此缩减转发。
+      // 这条警告刻意写成祈使句 —— 它要导致一个动作，不是一条读数。
+      const pressure = (node.context_pressure ?? undefined) as Record<string, unknown> | undefined
+      const ratio = pressure === undefined ? 0 : Number(pressure.ratio ?? 0)
+      const pressureNote = ratio >= 0.8
+        ? `\n      ⚠ 上下文已用 ${Math.round(ratio * 100)}%（${String(pressure?.projected_tokens ?? 0)}/${String(pressure?.window ?? 0)}）：下一轮缩减转发内容，别再把整段背景贴给它`
+        : ratio > 0 ? ` · ctx ${Math.round(ratio * 100)}%` : ''
+      return `${base}${pressureNote}${orphan}${error === '' ? '' : `\n      ⚠ ${error}`}`
     }),
     `Edges (${edges.length}):`,
     ...edges.map((edge) => `  - ${String(edge.from)} → ${String(edge.to)} (${String(edge.direction)})`),
     `Pending decisions: ${pending.length === 0 ? 'none' : pending.map((decision) => `"${String(decision.question)}"`).join('; ')}`,
-    `Pending user actions (${pendingActions.length}): ${pendingActions.length === 0 ? 'none' : pendingActions.map((action) => `"${String(action.text)}"`).join('; ')}`,
+    `Pending user actions (${pendingActions.length}): ${pendingActions.length === 0 ? 'none' : pendingActions.map((action) => (action.kind === 'claim-decision'
+      ? `[专家请求拍板] ${String(action.node_key ?? '')} 要求裁决主张 ${String(action.text)}`
+      : `"${String(action.text)}"`)).join('; ')}`,
+    ...(pendingActions.some((action) => action.kind === 'claim-decision')
+      ? ['  → 专家请你把上面这些主张交给用户：用 roundtable_request_decision，带 claim_ids=[...]，问题里写清选项。给完卡再 roundtable_actions_clear。']
+      : []),
     `KB digest cache: ${String(kbDigest.count ?? 0)} entry(ies), ${String(kbDigest.valid_count ?? 0)} still valid (HIT = reuse the digest; STALE = the file changed, read it again):`,
     ...kbListed.map((entry) => {
       const digest = String(entry.digest ?? '')
@@ -2142,6 +2434,7 @@ export function renderMeetingMarkdown(
   utterances: readonly MeetingUtterance[],
   userActions: readonly UserAction[],
   review: ReviewRecord | undefined,
+  claims?: readonly MeetingClaim[],
 ): string {
   const out: string[] = []
   // 「进行中快照」只对 active / muted 成立：`archived` 是保留态，不是"还在跑"，
@@ -2183,9 +2476,21 @@ export function renderMeetingMarkdown(
     out.push(`  - 选项：${decision.options.length === 0 ? '（无）' : decision.options.join(' / ')}`)
     if (decision.chosen !== undefined) out.push(`  - 用户选择：${decision.chosen}`)
     if (decision.customAnswer !== undefined) out.push(`  - 自定义答案：${decision.customAnswer}`)
+    // 这张卡裁决了哪些主张：账本与决策记录互相可查，否则两处各说各话。
+    if ((decision.claimIds ?? []).length > 0) out.push(`  - 关联主张：${(decision.claimIds ?? []).join('、')}`)
     out.push(`  - 时间：${formatStamp(decision.ts)}`)
   }
   out.push('')
+
+  // 决策账本：本次审查/讨论里"谁提了什么、最后怎么定的"。
+  // 放在「决策记录」之后、「发言记录」之前 —— 先看结论，再看逐轮过程。
+  //
+  // 为什么这一段是导出物的重点而不是附录：逐轮发言是过程，账本才是资产。
+  // 一份只能从头读的会议记录，三天后就没人读了；一张"12 条主张、5 条定了、
+  // 7 条没人管"的表，是可以直接拿去催办的东西。
+  if (claims !== undefined) {
+    out.push(renderClaimLedger(claims), '')
+  }
 
   // 发言按轮次分组；同一轮内保持写入顺序（读取顺序即发言顺序）。
   out.push(`## 发言记录（${utterances.length} 条）`, '')
