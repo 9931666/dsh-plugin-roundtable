@@ -15,6 +15,7 @@
  */
 
 import type { CSSProperties } from 'react'
+import type * as React from 'react'
 import {
   blockTextOf,
   fieldText,
@@ -38,7 +39,7 @@ const MUTED: CSSProperties = { opacity: 0.75 }
 const WARN: CSSProperties = { color: 'var(--dsw-alias-state-warn-primary)' }
 
 /** Card body for a parsed status payload. */
-export function StatusCard({ data }: { data: StatusPayload }): JSX.Element {
+export function StatusCard({ data }: { data: StatusPayload }): React.JSX.Element {
   const budget = data.budget ?? {}
   const nodes = Array.isArray(data.nodes) ? data.nodes : []
   const pendingDecisions = Array.isArray(data.pending_decisions) ? data.pending_decisions.length : 0
@@ -72,7 +73,7 @@ export function StatusCard({ data }: { data: StatusPayload }): JSX.Element {
  * text (and to `null` when there is nothing at all — the host's own call row
  * still shows the running call).
  */
-export function RoundTableStatusView(props: { block?: unknown; toolName?: string }): JSX.Element | null {
+export function RoundTableStatusView(props: { block?: unknown; toolName?: string }): React.JSX.Element | null {
   const textBody = blockTextOf(props.block)
   const data = parseStatusPayload(textBody)
   if (data !== null) return <StatusCard data={data} />

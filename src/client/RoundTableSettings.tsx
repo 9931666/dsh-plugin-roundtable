@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type * as React from 'react'
 import type { RpcCaller, RoundTablePrefs, WireFeedbackEntry, WireProviderOption, WireRolePreset, WireRoleSquad } from './wire.ts'
 import { InlineIcon } from './icons.tsx'
 import styles from './RoundTableSettings.module.css'
@@ -45,7 +46,7 @@ const ROLE_PRESET_LIMIT = 50
 const SQUAD_LIMIT = 20
 const SQUAD_MEMBER_LIMIT = 8
 
-export function RoundTableSettings(props: RoundTableSettingsProps): JSX.Element {
+export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.Element {
   const { rpc, t } = props
   const [prefs, setPrefs] = useState<RoundTablePrefs | null>(null)
   /**

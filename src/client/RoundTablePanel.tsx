@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type * as React from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import type { RpcCaller, WireMeeting } from './wire.ts'
 import { fetchMeetings } from './wire.ts'
@@ -56,7 +57,7 @@ function statusKey(meeting: WireMeeting): string {
   return meeting.status === 'ended' ? 'panelStatusEnded' : 'panelStatusActive'
 }
 
-export function RoundTablePanel(props: RoundTablePanelProps): JSX.Element {
+export function RoundTablePanel(props: RoundTablePanelProps): React.JSX.Element {
   const { rpc, t } = props
   const [meetings, setMeetings] = useState<WireMeeting[]>([])
   const [scope, setScope] = useState<string>(ALL_WORKSPACES)

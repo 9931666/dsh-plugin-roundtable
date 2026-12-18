@@ -7,10 +7,12 @@
  * @module dsh-plugin-roundtable/client/icons
  */
 
+import type * as React from 'react'
+
 /** 圆桌设置页用到的图标名。新增图标必须同时加进 {@link SHAPES}。 */
 export type IconName = 'panel' | 'skill' | 'role' | 'squad' | 'gauge' | 'message' | 'entry' | 'roundtable'
 
-const SHAPES: Record<IconName, JSX.Element> = {
+const SHAPES: Record<IconName, React.JSX.Element> = {
   // 右栏面板：带分隔的窗口。
   panel: (
     <>
@@ -72,7 +74,7 @@ const SHAPES: Record<IconName, JSX.Element> = {
 }
 
 /** 渲染一个 16×16 线性图标，颜色跟随 `currentColor`。 */
-export function InlineIcon({ name, size = 14 }: { name: IconName; size?: number }): JSX.Element {
+export function InlineIcon({ name, size = 14 }: { name: IconName; size?: number }): React.JSX.Element {
   return (
     <svg
       width={size}
@@ -98,7 +100,7 @@ export function InlineIcon({ name, size = 14 }: { name: IconName; size?: number 
  * 窄栏（56px 轨道）传 18，所以这里跟随 owner.size（缺省 16），不能写死 ——
  * 写死会在折叠态里明显偏小。颜色走 currentColor，随主题与选中态变化。
  */
-export function RoundTableSidebarIcon(owner: { size?: number } = {}): JSX.Element {
+export function RoundTableSidebarIcon(owner: { size?: number } = {}): React.JSX.Element {
   const size = typeof owner.size === 'number' && owner.size > 0 ? owner.size : 16
   return <InlineIcon name="roundtable" size={size} />
 }

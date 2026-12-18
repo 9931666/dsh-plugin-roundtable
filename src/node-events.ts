@@ -242,11 +242,17 @@ export type NodeLiveness = 'running' | 'idle' | 'ready' | 'missing'
 /** Host-known durable child ids; `undefined` when the catalog is unavailable. */
 async function knownChildIds(ctx: Context, parentSessionId: string): Promise<Set<string> | undefined> {
   try {
-    const children = await ctx.subagents.listChildren(parentSessionId as SessionId)
+    // 0.3.0 起 runtime 上的 `listChildren()` 改为 `listDescendants(rootId)`：
+    // 返回的是整棵子树的目录条目，每条可能是 `child` 或 `diagnostic`。
+    // 我们只关心「宿主还认不认识这个子会话」——两种条目都带 id，都算认识。
+    const children = await (ctx.subagents as unknown as {
+      listDescendants?: (rootId: SessionId) => Promise<readonly { id: unknown }[]>
+    }).listDescendants?.(parentSessionId as SessionId)
+    if (children === undefined) return undefined
     return new Set(children.map((child) => String(child.id)))
   } catch (error: unknown) {
     // 目录不可用（老宿主 / 未挂载持久化）时不做判定，退回旧语义。
-    ctx.logger.warn(`roundtable: listing child subagents failed: ${String(error)}`)
+    ctx.logger.warn(`roundtable: listing descendant subagents failed: ${String(error)}`)
     return undefined
   }
 }

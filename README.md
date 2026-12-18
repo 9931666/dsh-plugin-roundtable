@@ -5,8 +5,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.15-blue" alt="v1.0.0-rc.15">
-  <img src="https://img.shields.io/badge/host-0.2.2--rc.5-202724" alt="Harness 0.2.2-rc.5">
+  <img src="https://img.shields.io/badge/version-v1.0.0--rc.16-blue" alt="v1.0.0-rc.16">
+  <img src="https://img.shields.io/badge/host-0.3.0--rc.4-202724" alt="Harness 0.3.0-rc.4">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
 
@@ -129,14 +129,14 @@
 ## Install (one minute)
 
 > [!NOTE]
-> Requires [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (**0.2.2-rc.5+**) to be installed.
+> Requires [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (**0.3.0-rc.4+**) to be installed.
 >
-> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.12`, host baseline `0.2.2-rc.5`.
-> The last **breaking** host change before this was `0.2.0-rc.2` (`settings` was refactored into `SettingsForms`,
-> so plugins can no longer register their own config namespace → preferences became self-managed; `MessageSourceMap`
-> dropped the catch-all `plugin` kind → this plugin declares its own `roundtable` kind). `0.2.1` then replaced the
-> subagent contract `startContinuable` with `startActivation` (persona folded into the first prompt), and
-> `0.2.2-rc.5` flattened the activation spec. Older hosts are no longer supported.
+> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.16`, host baseline `0.3.0-rc.4`.
+> The last **breaking** host changes:
+> - `0.2.0-rc.2`: `settings` was refactored into `SettingsForms` (plugins can no longer register their own config namespace → preferences became self-managed; `MessageSourceMap` dropped the catch-all `plugin` kind → this plugin declares its own `roundtable` kind).
+> - `0.2.1`: the subagent contract `startContinuable` became `startActivation` (persona folded into the first prompt).
+> - `0.2.2-rc.5`: the `startActivation` spec was flattened.
+> - **`0.2.3-alpha.4` (adapted in v1.0.0-rc.16)**: local subagent providers declare `continuable: true` (removing `prepareContinuable()`); `subagents.listChildren()` became `listDescendants()`; `interruptByParent` became `interruptByUser`; host packages now require `cordis ~4.2.1`. Older hosts are no longer supported.
 
 ```sh
 dsh plugin --profile web add @y9931666/dsh-plugin-roundtable@next
@@ -166,7 +166,7 @@ dsh plugin --profile web add .
 
 After installing, **restart DSH** (close the window → start again) → refresh the Web UI → Settings → RoundTable should show the defaults.
 
-**Upgrading from an older version**: the host must first be on **0.2.2-rc.5**; then `git pull && pnpm install && pnpm build` and restart DSH. Historical meeting data (`.roundtable/`) keeps its format and can be reused as-is; meetings carried over from much older versions (0.1.x-era hosts) are best exported first for archival.
+**Upgrading from an older version**: the host must first be on **0.3.0-rc.4**; then `git pull && pnpm install && pnpm build` and restart DSH. Historical meeting data (`.roundtable/`) keeps its format and can be reused as-is; meetings carried over from much older versions (0.1.x-era hosts) are best exported first for archival.
 
 > ⚠️ **Preferences moved**: from the host `settings.yaml` `roundtable` namespace to
 > `<DSH_HOME>/roundtable/preferences.json`. Values in the old namespace are **not migrated automatically**;

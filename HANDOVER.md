@@ -2,19 +2,46 @@
 
 > **给“下一个对话/下一位接手者”的入口。** 读完这一份就够，不需要回看之前的对话记录。
 >
-> 最后更新：2026-12-13 · 插件版本 `1.0.0-rc.15` · 宿主基线 `DeepSeek Harness 0.2.2-rc.5`
+> 最后更新：2026-12-18 · 插件版本 `1.0.0-rc.16` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
 > 仓库：`F:\AI\DSH\1changyong\dsh-plugin-roundtable`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
 
 ## 0. 一句话现状
 
-功能齐备、六道工程门禁全绿。rc.13 新增**决策账本**（把 `[核心产出]` 变成可裁决主张）；
-rc.14 修通**思考路径**（代理思考链与专家推理此前都到不了界面）。
+已适配 **DSH 0.3.0-rc.4**（rc.16）。功能齐备、全部门禁全绿。
+rc.13 新增**决策账本**；rc.14 修通**思考路径**；rc.16 **版本适配**（否则宿主启动时直接跳过本插件）。
 
-> ⚠️ **发布状态**：npm 上 `latest`/`next` 停在 `1.0.0-rc.11`（2026-11-15），
-> 而 `rc.12`（宿主扁平化适配）、`rc.13`（决策账本）、`rc.14`（思考路径）**都还没发出去**。
-> 也就是说：**按 README 装 `@next` 的用户拿不到这三个修复**。发布是当前第一优先级。
+> ⚠️ **发布状态**：rc.15 已发到 npm `next`（但宿主升到 0.3.0-rc.4 后它会被拒绝）；
+> **rc.16 是适配 0.3.0-rc.4 的修复版，尚未发布**。发布是当前第一优先级。
+> 另：`dshmarket@1.73.15` 也不兼容 0.3.0-rc.4，用户自行从 GitHub 更新，不归本插件。
+
+---
+
+## 0.3 rc.16 做了什么（2026-12-18）：适配 DSH 0.3.0-rc.4
+
+宿主升级到 **0.3.0-rc.4** 后，本插件因 peer 区间 `^0.2.2-rc.5` 被启动时拒绝（`skipping profile bundle`）。
+本版只做**版本适配**，无新功能。
+
+| 层 | 改动 |
+| --- | --- |
+| 声明 | `compatibility.json` / `package.json` / `src/version.ts` 基线 → `0.3.0-rc.4`；17 个 `@deepseek-ai/dsh-*` devDeps → `0.3.0-rc.4`；peer → `^0.3.0-rc.4`；`cordis`→`4.2.1`、`schemastery`→`3.20.1`；`engines.node` → `^24.22.3 \|\| >=26.13.1`；重建 `pnpm-lock.yaml` |
+| 运行时 API | `members.ts`：`prepareContinuable()` 检查改为也认 `continuable === true`；删 `subagents.list()`；`interruptByParent` → 优先 `interruptByUser`。`node-events.ts`：`listChildren` → `listDescendants` |
+| 客户端 | React 18 → **19.3.1**（依赖 + 类型）；13 处 `JSX.Element` → `React.JSX.Element` |
+| 验证 | `evaluatePluginCompatibility(manifest,'0.3.0-rc.4')` 旧清单拒 17 项 → 新清单接受；双端 tsc 0 错；220/220 测试；45/45 compat；21/21 verify；release 全绿 |
+
+> **本机环境坑（rc.16 新增）**：
+> - 升级依赖必须用 **hoisted** 安装：`pnpm install --no-frozen-lockfile --config.node-linker=hoisted --store-dir <临时可写目录> --package-import-method=copy`（默认 `.pnpm` 符号链接布局会让 Windows 上 Node ESM 解析找不到嵌套传递依赖，报 `ERR_MODULE_NOT_FOUND`）。
+> - `node_modules` 被沙箱加了"拒绝删除子项"权限 → 先 `Rename-Item node_modules node_modules.prev` 再重装。
+> - 判断兼容性别只靠 `tsc`：用 `dsh-app-boot` 导出的 `evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.4')` 调真实判定做前后对照。
+
+### rc.16 之后待办（已记录、未修）
+
+1. **`interruptByUser` 语义变化**：原 `interruptByParent` 是"父会话授权"，新接口是"用户授权"；无用户在场的自动清理路径是否总被接受，**未真机验证**。
+2. **`listDescendants` 返回整棵子树**：`knownChildIds` 现在把"所有后代"都当成认识；目前 `maxDepth=1` 无实际影响，将来允许专家再委派需改为只看 `depth===1` 或过滤 `kind==='child'`。
+3. **`ui-slots-anchor.d.ts` 手写镜像仍是旧注释**：slot 名与 `SidebarPanelIconOwnerProps` 的 `{ size, active }` 与 0.3.0 一致，但文档停在 0.2.x，未覆盖 0.3.0 的新 owner props（如 `SidebarPanelTrailingOwnerProps`）。
+4. **React 19 运行时警告未实测**：只过了 React 19.3 类型编译；浏览器控制台是否出现警告需真机刷新验证。
+5. 本机残留 `nm-trash-b`（旧 `node_modules` 重命名产物，权限拒删），不影响 git，可手动删。
 
 ---
 

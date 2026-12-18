@@ -162,11 +162,14 @@ export async function spawnNode(
   const provider = ctx.subagents.getProvider(config.provider)
   if (provider === undefined) {
     throw new Error(
-      `roundtable: no subagent provider "${config.provider}" is registered (available: ${ctx.subagents.list().join(', ') || 'none'}) — `
+      `roundtable: no subagent provider "${config.provider}" is registered — `
       + 'check that the subagent provider row (e.g. subagent-spawn) is mounted in the composition',
     )
   }
-  if (provider.prepareContinuable === undefined) {
+  // 0.3.0 起宿主用 `continuable: true` 声明可续聊（替代 0.2.x 的 prepareContinuable()）。
+  // 两个形状都认，旧宿主不走这条分支也不会被新检查拒掉。
+  const continuable = (provider as { continuable?: unknown; prepareContinuable?: unknown })
+  if (continuable.continuable !== true && continuable.prepareContinuable === undefined) {
     throw new Error(`roundtable: provider "${config.provider}" does not support continuable nodes`)
   }
 
@@ -296,17 +299,26 @@ export function interruptNode(ctx: Context, captain: Agent, childId: string): vo
  *
  * @returns true when the host accepted the request.
  */
-export function interruptNodeByParent(ctx: Context, childId: string, parentSessionId: string): boolean {
-  if (childId === '' || parentSessionId === '') return false
+export function interruptNodeByParent(ctx: Context, childId: string, _parentSessionId: string): boolean {
+  if (childId === '') return false
+  // 0.3.0 起宿主用 `interruptByUser(childId)` 取代了 `interruptByParent(...)`；
+  // 旧宿主上的旧方法仍保留为兜底。
   const subagents = ctx.subagents as unknown as {
+    interruptByUser?: (childId: SessionId) => { accepted: boolean }
     interruptByParent?: (childId: SessionId, parentId: SessionId, mode: 'continuable') => unknown
   }
-  if (typeof subagents.interruptByParent !== 'function') return false
   try {
-    subagents.interruptByParent(childId as SessionId, parentSessionId as SessionId, 'continuable')
-    return true
+    if (typeof subagents.interruptByUser === 'function') {
+      subagents.interruptByUser(childId as SessionId)
+      return true
+    }
+    if (typeof subagents.interruptByParent === 'function') {
+      subagents.interruptByParent(childId as SessionId, _parentSessionId as SessionId, 'continuable')
+      return true
+    }
+    return false
   } catch (error: unknown) {
-    ctx.logger.warn(`roundtable: interruptByParent of node ${childId} failed: ${String(error)}`)
+    ctx.logger.warn(`roundtable: interrupt of node ${childId} failed: ${String(error)}`)
     return false
   }
 }

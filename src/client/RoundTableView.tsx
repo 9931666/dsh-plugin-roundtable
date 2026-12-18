@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type * as React from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import type { RpcCaller, WireEdge, WireKbListing, WireMeeting, WireNode, WireProviderOption, WireRolePreset, WireRoleSquad } from './wire.ts'
 import { fetchMeetings } from './wire.ts'
@@ -263,7 +264,7 @@ function claimKindLabel(kind: string, translate: (key: RoundTableKey) => string)
 function SpeechPathView(props: {
   full: string
   labels: { reasoning: string; status: string; next: string; unavailable: string }
-}): JSX.Element {
+}): React.JSX.Element {
   const parts = parseSpeech(props.full)
   if (props.full === '') {
     return <div className={styles.speechPathEmpty}>{props.labels.unavailable}</div>
@@ -306,7 +307,7 @@ function formatKbSize(bytes: number): string {
 }
 
 /** 品牌头像：有 logo 图片则圆形显示，否则品牌色块 + 缩写。 */
-function brandAvatar(brand: { abbr: string; color: string; logo?: string; dark?: boolean }, size: 'node' | 'list'): JSX.Element {
+function brandAvatar(brand: { abbr: string; color: string; logo?: string; dark?: boolean }, size: 'node' | 'list'): React.JSX.Element {
   const cls = size === 'node' ? styles.avatar : styles.agentAvatar
   // 透明 logo 垫白底保证彩色 logo 清晰；深色 logo（Kimi/MiniMax 深色系）垫深底避免白字隐形。
   const background = brand.logo === undefined
@@ -323,7 +324,7 @@ function brandAvatar(brand: { abbr: string; color: string; logo?: string; dark?:
   )
 }
 
-export function RoundTableView(props: RoundTableViewProps): JSX.Element {
+export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
   const { sessionId, rpc, t: translate, initialMeetingId } = props
   // The `sessionId` prop is kept for slot-interface compatibility, but the
   // tab queries ALL meetings in the workspace (no session filter): past
@@ -1166,7 +1167,7 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
   const tokensPct = meeting.budget.maxTokens <= 0 ? 0
     : Math.min(100, (meeting.budget.usedTokens / meeting.budget.maxTokens) * 100)
 
-  const renderEdge = (edge: WireEdge): JSX.Element | null => {
+  const renderEdge = (edge: WireEdge): React.JSX.Element | null => {
     const from = positions.get(edge.from)
     const to = positions.get(edge.to)
     if (from === undefined || to === undefined) return null
@@ -1249,7 +1250,7 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
     )
   }
 
-  const renderNode = (key: string, label: string, kind: 'captain' | 'aggregator' | 'node'): JSX.Element | null => {
+  const renderNode = (key: string, label: string, kind: 'captain' | 'aggregator' | 'node'): React.JSX.Element | null => {
     const point = positions.get(key)
     if (point === undefined) return null
     const node = kind === 'node' ? meeting.nodes.find((candidate) => candidate.key === key) : undefined
@@ -1367,7 +1368,7 @@ export function RoundTableView(props: RoundTableViewProps): JSX.Element {
   // 评审记录的局部别名：让 TS 在整个弹窗块内收窄成非空，替代 15 处 `review!`。
   const reviewRecord = meeting?.review ?? null
   const overlayOpen = kbOpen || manageOpen || (reviewOpen && reviewRecord !== null)
-  const renderToast = (): JSX.Element | null => toast === null ? null : (
+  const renderToast = (): React.JSX.Element | null => toast === null ? null : (
     <div
       className={styles.toast}
       style={overlayOpen ? { position: 'fixed', zIndex: 1300 } : undefined}
