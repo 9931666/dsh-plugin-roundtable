@@ -2,7 +2,7 @@
 
 > **给“下一个对话/下一位接手者”的入口。** 读完这一份就够，不需要回看之前的对话记录。
 >
-> 最后更新：2026-12-18 · 插件版本 `1.0.0-rc.17` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
+> 最后更新：2026-12-19 · 插件版本 `1.0.0-rc.18` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
 > 仓库：`F:\AI\DSH\1changyong\dsh-plugin-roundtable`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
@@ -81,6 +81,21 @@ Remove-Item nm-trash-b -Recurse -Force
 | 回归测试 | 圆桌 +11 项（members 7、node-events 4） | `test/members.test.mjs`、`test/node-events.test.mjs` |
 
 **验证**：`tsc` 双端 0 错误 · 测试 **231/231**（rc.16 为 220）· 产物 `PLUGIN_VERSION = "1.0.0-rc.17"`。
+
+---
+
+## 0.5 rc.18 做了什么（2026-12-19）：全局面板选择器归一 + 界面观感升级
+
+| 事项 | 改动 |
+| --- | --- |
+| 去掉重复会议选择器 | 全局面板（侧边栏入口）不再渲染标题行会议下拉，左侧列表是唯一选择入口；会话标签页保留下拉 |
+| 受控选中态 | `RoundTableView` 以 `controlledMeetingId` / `onMeetingDeleted` 取代 `initialMeetingId`；`RoundTablePanel` 用 `visible` 结算选中，删除成功才本地移除，旧轮询快照因 `deletionEpoch` 作废 |
+| 状态如实显示 | `muted` 不再显示为进行中：左列表与标题徽标显示「已闭麦」；标题行状态中文化 |
+| 观感升级 | `RoundTablePanel.module.css` 重做头部/清单卡/焦点环；`RoundTableView.module.css` 统一令牌、面版层次、节点/画布/发言排版/断点；`icons.tsx` 新增 folder/refresh/trash |
+| 回归 | `test/panel-selection.test.mjs` 15 项契约测试；总测试 246/246；`verify-package --strict` 21/21；`compatibility` 45/45 |
+
+> 现状提醒：npm `next` 上仍是 `1.0.0-rc.17`，本版 rc.18 已升版并生成 `release-notes/v1.0.0-rc.18.md`，**尚未 git commit / push / npm publish**。
+> 另：本环境无法启动浏览器截图，亮/暗主题与窄屏观感仍需刷新页面后人工确认一次。
 
 
 ---

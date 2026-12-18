@@ -23,6 +23,7 @@ import { fetchMeetings } from './wire.ts'
 import type { RoundTableKey } from './locales.ts'
 import { hasReasoning, parseSpeech } from './speech.ts'
 import { BRAND_LOGOS } from './brand-logos.generated.ts'
+import { InlineIcon } from './icons.tsx'
 import styles from './RoundTableView.module.css'
 
 export interface RoundTableViewInjected {
@@ -34,13 +35,13 @@ export interface RoundTableViewInjected {
 export interface RoundTableViewProps extends RoundTableViewInjected {
   sessionId: SessionId
   /**
-   * 首屏要选中的会议 id（全局面板用）。
+   * 受控会议快照与选中态（全局面板用）。
    *
-   * 面板自己维护「左侧列表选中哪一场」，它把 id 传进来即可；这里只在**第一次**
-   * 拿到会议列表时生效一次，之后用户仍可用顶部下拉自由切换。缺省时不改变任何
-   * 既有行为（默认落到列表第一场）。
+   * 全局面板已经在左侧列出会议，用户从那里选；视图**不得**再渲染一套自己的
+   * 会议选择器。外部传入 `providedMeetings` 后，`controlledMeetingId` 是唯一
+   * 数据来源。缺省（会话标签页）仍保留顶部下拉，行为不变。
    */
-  initialMeetingId?: string
+  controlledMeetingId?: string
   /**
    * 外部已提供的会议快照（全局面板用）。
    *
@@ -49,6 +50,8 @@ export interface RoundTableViewProps extends RoundTableViewInjected {
    * 是纯浪费（M3）。缺省（会话标签页）行为完全不变：自己按 1s 轮询。
    */
   providedMeetings?: WireMeeting[]
+  /** 某场会议已被删除：请上层立即刷新自己的会议列表（仅受控模式）。 */
+  onMeetingDeleted?: (meetingId: string) => void
 }
 
 interface Point { x: number; y: number }
@@ -325,7 +328,7 @@ function brandAvatar(brand: { abbr: string; color: string; logo?: string; dark?:
 }
 
 export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
-  const { sessionId, rpc, t: translate, initialMeetingId } = props
+  const { sessionId, rpc, t: translate } = props
   // The `sessionId` prop is kept for slot-interface compatibility, but the
   // tab queries ALL meetings in the workspace (no session filter): past
   // meetings stay visible across session switches, updates and restarts.
@@ -553,29 +556,11 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  // Selected meeting (kept stable while the polled list refreshes), falling
-  // back to the first meeting when the selection is missing or unset.
-  /**
-   * 本视图展示的会议列表：外部下传优先，否则用自己轮询到的。
-   *
-   * 用别名而不是把外部值塞进 state —— 外部数据由上层持有，往 state 里同步会
-   * 引入一层「props 变化 → effect → setState → 再渲染」，既多余又容易和轮询
-   * 打架。
-   */
+  // 展示的会议列表：全局受控面板下传优先，标签页用自己的轮询结果。
   const shownMeetings = usingExternal ? externalMeetings as WireMeeting[] : meetings
-  const meeting = shownMeetings.find((candidate) => candidate.id === selectedId) ?? shownMeetings[0]
-
-  // 面板传入的首选会议：只在第一次拿到非空列表时应用一次。
-  // 用 ref 记住"已经应用过"，所以之后用户在顶部下拉里手动切换不会被它抢回；
-  // 列表还没包含该 id 时（快照尚未刷新到）先不动，等下一次轮询再说。
-  const initialSelectionApplied = useRef(false)
-  useEffect(() => {
-    if (initialSelectionApplied.current) return
-    if (initialMeetingId === undefined || shownMeetings.length === 0) return
-    if (!shownMeetings.some((candidate) => candidate.id === initialMeetingId)) return
-    initialSelectionApplied.current = true
-    setSelectedId(initialMeetingId)
-  }, [initialMeetingId, shownMeetings])
+  // 受控模式（全局面板）的唯一选中来源是上层；标签页继续用本地 selectedId。
+  const controlledId = usingExternal ? props.controlledMeetingId : undefined
+  const meeting = shownMeetings.find((candidate) => candidate.id === (usingExternal ? controlledId : selectedId)) ?? shownMeetings[0]
 
   /**
    * 会话切换时清掉选中态。
@@ -585,17 +570,12 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
    * 没有它，上面的 `?? meetings[0]` 就会**静默回落到别的对话的会议**——用户
    * 看着自己的对话，操作（尤其是删除按钮）却作用在别人的会议上（M1）。
    * 清空之后语义回到"当前列表的第一场"，并且下拉框显示的是真实选中的那场。
-   *
-   * 这个 effect 必须排在 `initialSelectionApplied` 声明之后（它要复位那个 ref）。
    */
   const lastSessionId = useRef(sessionId)
   useEffect(() => {
     if (lastSessionId.current === sessionId) return
     lastSessionId.current = sessionId
     setSelectedId(undefined)
-    // 换会话后，`initialMeetingId` 的"只应用一次"标记也要复位：
-    // 全局面板里换会议是靠 key 重新挂载，但 tab 这里是同一实例。
-    initialSelectionApplied.current = false
   }, [sessionId])
 
   // E1：会议结束（status ended）且反馈开启、本会议尚未问过 → 弹轻量反馈。
@@ -1383,7 +1363,9 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
         <div className={styles.header}>
           <div className={styles.titleRow}>
             <span className={styles.meetingName}>{meeting.name}</span>
-            {shownMeetings.length > 1 ? (
+            {/* 全局面板已在左侧列出会议并掌控选中态；这里再给一个下拉会变成
+                两套选择器，和左侧高亮互相打架。会话标签页（不受控）仍保留。 */}
+            {!usingExternal && shownMeetings.length > 1 ? (
               <select
                 className={styles.meetingSelect}
                 value={meeting.id}
@@ -1397,8 +1379,14 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
                 ))}
               </select>
             ) : null}
-            <span className={styles.badge}>{modeLabel}</span>
-            <span className={styles.badge}>{meeting.status}</span>
+            <span className={`${styles.badge} ${styles.modeBadge}`}>{modeLabel}</span>
+            <span className={meeting.status === 'muted' ? `${styles.badge} ${styles.statusBadgeMuted}` : styles.badge}>
+              {meeting.status === 'ended' || meeting.status === 'archived'
+                ? translate('panelStatusEnded')
+                : meeting.status === 'muted'
+                  ? translate('panelStatusMuted')
+                  : translate('panelStatusActive')}
+            </span>
             <span className={styles.round}>{translate('round')} {meeting.round}</span>
             {meeting.review !== null ? (
               <button
@@ -1580,12 +1568,24 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
             onClick={() => {
               const confirmed = window.confirm(translate('meetingDeleteConfirm').replace('{name}', meeting.name))
               if (!confirmed) return
-              void rpc<unknown>('roundtable/meeting.delete', { meetingId: meeting.id, ...workspaceTag(meeting.id) })
-                .then(() => { setSelectedId(undefined); void refresh() })
-                .catch(() => undefined)
+              void rpc<{ deleted?: boolean }>('roundtable/meeting.delete', { meetingId: meeting.id, ...workspaceTag(meeting.id) })
+                .then((result) => {
+                  // 删除失败（权限 / 锁 / 磁盘错误）时绝不能把会议从列表里先摘掉：
+                  // 否则左侧消失、右侧切到别的会议，看起来像已删除，下一次轮询又冒回来。
+                  if (!result.ok) {
+                    setToast({ kind: 'err', text: result.error?.message ?? translate('meetingDeleteFailed') })
+                    return
+                  }
+                  // 受控模式由上层移除这一场并重新结算选中；非受控模式清空本地选中。
+                  if (usingExternal) props.onMeetingDeleted?.(meeting.id)
+                  else setSelectedId(undefined)
+                  void refresh()
+                })
+                .catch(() => setToast({ kind: 'err', text: translate('meetingDeleteFailed') }))
             }}
           >
-            🗑 {translate('meetingDelete')}
+            <InlineIcon name="trash" size={14} />
+            {translate('meetingDelete')}
           </button>
         </div>
         <section className={panelClass('agents')} data-rt-panel="agents">

@@ -68,7 +68,10 @@ export type RoundTableKey =
   | 'panelHint'
   | 'panelStatusActive'
   | 'panelStatusEnded'
+  | 'panelStatusMuted'
   | 'panelMeta'
+  | 'panelListTitle'
+  | 'panelCountAria'
   | 'settingsSquadTitle'
   | 'settingsSquadHint'
   | 'settingsSquadAdd'
@@ -131,6 +134,7 @@ export type RoundTableKey =
   | 'kbBrowseHint'
   | 'kbNotSet'
   | 'meetingDelete'
+  | 'meetingDeleteFailed'
   | 'meetingDeleteConfirm'
   | 'settingsShowAll'
   | 'settingsShowAllHint'
@@ -326,8 +330,11 @@ export const zh: Record<RoundTableKey, string> = {
   panelRefresh: '刷新',
   panelEmpty: '暂无会议',
   panelHint: '只读面板：点击左侧会议切换右侧视图。要开会请回到对话里进行。',
+  panelListTitle: '会议列表',
+  panelCountAria: '{n} 场会议',
   panelStatusActive: '进行中',
   panelStatusEnded: '已结束',
+  panelStatusMuted: '已闭麦',
   panelMeta: '{rounds} 轮 · {experts} 位专家',
   settingsSquadTitle: '阵容预设（一次套用多位专家）',
   settingsSquadHint: '阵容只回答「谁来开会」：它保存几位专家的 key、角色与模型。它不描述「会怎么开」——没有节点、没有连线、没有流程。',
@@ -391,6 +398,7 @@ export const zh: Record<RoundTableKey, string> = {
   kbBrowseHint: '仅供阅览：点击文件无反应；专家需要内容时由主持人读取并转交。',
   kbNotSet: '未设置知识库路径',
   meetingDelete: '删除会议',
+  meetingDeleteFailed: '删除会议失败',
   meetingDeleteConfirm: '确定删除会议「{name}」？此操作不可恢复（会议文件将被永久删除）。',
   settingsShowAll: '互通（跨对话查看会议）',
   settingsShowAllHint: '开启：查看所有对话开启的圆桌会议；关闭：仅查看当前对话开启的圆桌会议。',
@@ -580,8 +588,11 @@ export const en: Record<RoundTableKey, string> = {
   panelRefresh: 'Refresh',
   panelEmpty: 'No meetings yet',
   panelHint: 'Read-only panel: click a meeting on the left to switch the right-hand view. To start a meeting, go back to the conversation.',
-  panelStatusActive: 'active',
-  panelStatusEnded: 'ended',
+  panelListTitle: 'Meetings',
+  panelCountAria: '{n} meetings',
+  panelStatusActive: 'Active',
+  panelStatusEnded: 'Ended',
+  panelStatusMuted: 'Muted',
   panelMeta: '{rounds} rounds · {experts} experts',
   settingsSquadTitle: 'Squad presets (fill several experts at once)',
   settingsSquadHint: 'A squad only answers "who joins": it stores the key, role and model of several experts. It says nothing about how the meeting runs — no nodes, no edges, no flow.',
@@ -645,6 +656,7 @@ export const en: Record<RoundTableKey, string> = {
   kbBrowseHint: 'Browse-only: clicking a file does nothing; the captain reads and relays content to experts when needed.',
   kbNotSet: 'No knowledge-base path set',
   meetingDelete: 'Delete meeting',
+  meetingDeleteFailed: 'Failed to delete meeting',
   meetingDeleteConfirm: 'Delete meeting "{name}"? This cannot be undone (the meeting files will be permanently removed).',
   settingsShowAll: 'Show meetings across conversations',
   settingsShowAllHint: 'On: show every round-table meeting. Off: only meetings started by this conversation.',

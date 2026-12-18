@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness 插件">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.17-blue" alt="v1.0.0-rc.17">
+  <img src="https://img.shields.io/badge/version-v1.0.0--rc.18-blue" alt="v1.0.0-rc.18">
   <img src="https://img.shields.io/badge/host-0.3.0--rc.4-202724" alt="Harness 0.3.0-rc.4">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -147,7 +147,7 @@
 > [!NOTE]
 > 需要已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（**0.3.0-rc.4+**）。
 >
-> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.17`、宿主基线 `0.3.0-rc.4`。
+> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.18`、宿主基线 `0.3.0-rc.4`。
 > 上一个**破坏兼容**的宿主变更：
 > - `0.2.0-rc.2`：`settings` 重构为 `SettingsForms`，插件不再能注册自己的配置命名空间 → 偏好改为自管；`MessageSourceMap` 移除 catch-all 的 `plugin` kind → 本插件自声明 `roundtable` kind。
 > - `0.2.1`：子代理契约从 `startContinuable` 换成 `startActivation`。

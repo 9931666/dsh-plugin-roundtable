@@ -10,7 +10,7 @@
 import type * as React from 'react'
 
 /** 圆桌设置页用到的图标名。新增图标必须同时加进 {@link SHAPES}。 */
-export type IconName = 'panel' | 'skill' | 'role' | 'squad' | 'gauge' | 'message' | 'entry' | 'roundtable'
+export type IconName = 'panel' | 'skill' | 'role' | 'squad' | 'gauge' | 'message' | 'entry' | 'roundtable' | 'refresh' | 'folder' | 'trash'
 
 const SHAPES: Record<IconName, React.JSX.Element> = {
   // 右栏面板：带分隔的窗口。
@@ -69,6 +69,27 @@ const SHAPES: Record<IconName, React.JSX.Element> = {
       <path d="M8 5.9V3.9" />
       <path d="M6.2 9.2 4.3 10.9" />
       <path d="M9.8 9.2l1.9 1.7" />
+    </>
+  ),
+  // 工作区筛选：文件夹。
+  folder: (
+    <path d="M2.2 4.4a1.3 1.3 0 0 1 1.3-1.3h2.7l1.4 1.5h5.9a1.3 1.3 0 0 1 1.3 1.3v5.7a1.3 1.3 0 0 1-1.3 1.3H3.5a1.3 1.3 0 0 1-1.3-1.3Z" />
+  ),
+  // 刷新：两条首尾相接的弧线。
+  refresh: (
+    <>
+      <path d="M13.2 6.4A5.5 5.5 0 0 0 3.4 5.4L2.4 6.8" />
+      <path d="M2.4 3.8v3h3" />
+      <path d="M2.8 9.6a5.5 5.5 0 0 0 9.8 1l1-1.4" />
+      <path d="M13.6 12.2v-3h-3" />
+    </>
+  ),
+  // 删除：带盖的垃圾桶。
+  trash: (
+    <>
+      <path d="M2.8 4.4h10.4M6.2 4.4V3.1h3.6v1.3" />
+      <path d="M4.1 4.4 4.7 12a1.3 1.3 0 0 0 1.3 1.2h4a1.3 1.3 0 0 0 1.3-1.2l.6-7.6" />
+      <path d="M6.7 6.9v3.7M9.3 6.9v3.7" />
     </>
   ),
 }
