@@ -239,17 +239,35 @@ export function attachNodeEvents(ctx: Context): void {
 /** Node liveness, refined by asking the host's own subagent tree. */
 export type NodeLiveness = 'running' | 'idle' | 'ready' | 'missing'
 
-/** Host-known durable child ids; `undefined` when the catalog is unavailable. */
+/**
+ * Host-known durable **direct child** ids; `undefined` when the catalog is unavailable.
+ *
+ * 0.3.0 renamed the runtime's `listChildren()` to `listDescendants(rootId)`, which
+ * returns the whole subtree: every entry carries `depth` (direct children are 1)
+ * and `kind` (`'child'` or `'diagnostic'`). Only direct children belong to a
+ * meeting node, so filter to `depth === 1`. A direct `'diagnostic'` still names a
+ * candidate session id (the child's catalog was unreadable) — keep it, so an
+ * unreadable branch never gets reported as "missing / gone".
+ */
 async function knownChildIds(ctx: Context, parentSessionId: string): Promise<Set<string> | undefined> {
   try {
-    // 0.3.0 起 runtime 上的 `listChildren()` 改为 `listDescendants(rootId)`：
-    // 返回的是整棵子树的目录条目，每条可能是 `child` 或 `diagnostic`。
-    // 我们只关心「宿主还认不认识这个子会话」——两种条目都带 id，都算认识。
-    const children = await (ctx.subagents as unknown as {
-      listDescendants?: (rootId: SessionId) => Promise<readonly { id: unknown }[]>
-    }).listDescendants?.(parentSessionId as SessionId)
+    const runtime = ctx.subagents as unknown as {
+      listDescendants?: (rootId: SessionId) => Promise<readonly { id: unknown; depth?: unknown }[]>
+      listChildren?: (rootId: SessionId) => Promise<readonly { id: unknown }[]>
+    }
+    let children: readonly { id: unknown; depth?: unknown }[] | undefined
+    if (typeof runtime.listDescendants === 'function') {
+      children = await runtime.listDescendants(parentSessionId as SessionId)
+    } else if (typeof runtime.listChildren === 'function') {
+      // 旧宿主（< 0.2.3-alpha.4）仍只有直接子级列表；没有 depth 字段，全部算直接子级。
+      children = await runtime.listChildren(parentSessionId as SessionId)
+    }
     if (children === undefined) return undefined
-    return new Set(children.map((child) => String(child.id)))
+    return new Set(
+      children
+        .filter((child) => child.depth === undefined || child.depth === 1)
+        .map((child) => String(child.id)),
+    )
   } catch (error: unknown) {
     // 目录不可用（老宿主 / 未挂载持久化）时不做判定，退回旧语义。
     ctx.logger.warn(`roundtable: listing descendant subagents failed: ${String(error)}`)

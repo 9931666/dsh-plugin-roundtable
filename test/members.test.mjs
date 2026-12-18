@@ -10,7 +10,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnNode } from '../src/members.ts'
+import { spawnNode, interruptNodeByParent } from '../src/members.ts'
 
 /** 最小会议：一位专家、无连线，足够构造 persona。 */
 function meeting() {
@@ -138,4 +138,84 @@ test('expertPrompt 为空（缺省 / 空串 / 纯空白）时 persona 逐字不�
   assert.equal(emptyString, baseline, '空串必须与缺省逐字一致')
   assert.equal(whitespace, baseline, '纯空白必须与缺省逐字一致')
   assert.ok(!baseline.includes('专家补充定位'), '没填提示词就不该出现该段')
+})
+
+// ---------------------------------------------------------------------------
+// 0.3.0-rc.4 适配回归：provider 不再用 prepareContinuable()，而是 `continuable: true`。
+// ---------------------------------------------------------------------------
+
+test('0.3.0 宿主：provider 只声明 continuable:true（无 prepareContinuable）也能拉起节点', async () => {
+  const captured = {}
+  const ctx = fakeCtx({
+    // 0.3.0-rc.4 的 spawn provider：只有 continuable = true，没有 prepareContinuable()
+    getProvider: () => ({ continuable: true }),
+    startActivation: async (spec) => {
+      captured.spec = spec
+      return { childId: 'child-030' }
+    },
+  })
+  const m = meeting()
+  const node = m.nodes[0]
+  await spawnNode(ctx, CONFIG, m, node, CAPTAIN, '.roundtable', SIGNAL)
+  assert.equal(node.id, 'child-030', '0.3.0 provider 必须能拉起节点（此前会被 prepareContinuable 检查误拒）')
+  assert.equal(captured.spec.delivery, 'parent')
+  assert.equal(captured.spec.prompt.length, 2, 'persona 仍并入首条 prompt 的第二段')
+})
+
+test('既没有 continuable:true 也没有 prepareContinuable：仍明确拒绝（不静默放行）', async () => {
+  const ctx = fakeCtx({
+    getProvider: () => ({}),
+    startActivation: async () => ({ childId: 'x' }),
+  })
+  const m = meeting()
+  await assert.rejects(
+    () => spawnNode(ctx, CONFIG, m, m.nodes[0], CAPTAIN, '.roundtable', SIGNAL),
+    /does not support continuable nodes/,
+  )
+})
+
+test('错误信息里不再引用已移除的 ctx.subagents.list()（0.3.0 无此方法）', async () => {
+  // list 故意不提供（0.3.0 SubagentRuntime 上已没有它）：若代码仍调用会抛 TypeError 而非目标错误。
+  const ctx = fakeCtx({ getProvider: () => undefined })
+  const m = meeting()
+  await assert.rejects(
+    () => spawnNode(ctx, CONFIG, m, m.nodes[0], CAPTAIN, '.roundtable', SIGNAL),
+    /no subagent provider "spawn" is registered/,
+  )
+})
+
+// ---------------------------------------------------------------------------
+// 0.3.0：interruptByParent → interruptByUser（按用户授权）
+// ---------------------------------------------------------------------------
+
+test('0.3.0：interruptNodeByParent 优先走 interruptByUser，不调用已移除的 interruptByParent', () => {
+  const called = []
+  const ctx = fakeCtx({
+    interruptByUser: (id) => { called.push(['user', id]); return { accepted: true } },
+    interruptByParent: () => { called.push(['parent']); return undefined },
+  })
+  assert.equal(interruptNodeByParent(ctx, 'child-9', 'captain'), true)
+  assert.deepEqual(called, [['user', 'child-9']], '必须走 interruptByUser，不能回落到旧方法')
+})
+
+test('0.3.0：interruptByUser 返回 accepted:false 时如实报 false', () => {
+  const ctx = fakeCtx({ interruptByUser: () => ({ accepted: false }) })
+  assert.equal(interruptNodeByParent(ctx, 'child-9', 'captain'), false)
+})
+
+test('旧宿主兜底：只有 interruptByParent 时仍可用', () => {
+  const called = []
+  const ctx = fakeCtx({
+    interruptByParent: (id, pid, mode) => { called.push([id, pid, mode]); return undefined },
+  })
+  assert.equal(interruptNodeByParent(ctx, 'child-9', 'cap-1'), true)
+  assert.deepEqual(called, [['child-9', 'cap-1', 'continuable']])
+})
+
+test('宿主两者都没有时返回 false；空 id 直接 false 不调用宿主', () => {
+  const calls = []
+  const ctx = fakeCtx({ interruptByUser: (id) => { calls.push(id); return { accepted: true } } })
+  assert.equal(interruptNodeByParent(ctx, '', 'cap'), false)
+  assert.equal(calls.length, 0, '空 id 不该触达宿主')
+  assert.equal(interruptNodeByParent(fakeCtx({}), 'child-9', 'cap'), false)
 })

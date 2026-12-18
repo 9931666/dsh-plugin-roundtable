@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness 插件">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.16-blue" alt="v1.0.0-rc.16">
+  <img src="https://img.shields.io/badge/version-v1.0.0--rc.17-blue" alt="v1.0.0-rc.17">
   <img src="https://img.shields.io/badge/host-0.3.0--rc.4-202724" alt="Harness 0.3.0-rc.4">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -40,7 +40,7 @@
 | **代理思考** | 黑盒干活模型（视频/图片生成等）也有透明思考链：导演模型先写 `[DeepSeek 代理思考]` 再翻译参数，UI 全程标注 `[渲染中]`。 |
 | **人类决策卡片** | 专家分歧或需要拍板时，主持人发起决策、会议暂停，你来选方案 A / B 或自定义输入。 |
 
-### 思考路径与界面（v1.0.0-rc.16）
+### 思考路径与界面（v1.0.0-rc.17）
 | 能力 | 说明 |
 | --- | --- |
 | **代理思考真正可见** | 此前 `kind` **没有穿过快照边界**，`proxy-thinking`（给黑盒模型准备的思考链）在界面上与普通发言混排——功能其实从未接通。现在它在右栏独立呈现（虚竖线 / 斜体 / 彩色标签），一眼能分出"这是推理过程"还是"这是结论"。 |
@@ -147,12 +147,12 @@
 > [!NOTE]
 > 需要已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（**0.3.0-rc.4+**）。
 >
-> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.16`、宿主基线 `0.3.0-rc.4`。
+> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.17`、宿主基线 `0.3.0-rc.4`。
 > 上一个**破坏兼容**的宿主变更：
 > - `0.2.0-rc.2`：`settings` 重构为 `SettingsForms`，插件不再能注册自己的配置命名空间 → 偏好改为自管；`MessageSourceMap` 移除 catch-all 的 `plugin` kind → 本插件自声明 `roundtable` kind。
 > - `0.2.1`：子代理契约从 `startContinuable` 换成 `startActivation`。
 > - `0.2.2-rc.5`：`startActivation` 的 spec 扁平化。
-> - **`0.2.3-alpha.4`（v1.0.0-rc.16 适配）**：本地子代理提供方改用 `continuable: true` 声明（移除 `prepareContinuable()`）；`subagents.listChildren()` 改为 `listDescendants()`；`interruptByParent` 改为 `interruptByUser`；宿主包要求 `cordis ~4.2.1`。更早的宿主不再受支持。
+> - **`0.2.3-alpha.4`（v1.0.0-rc.17 适配）**：本地子代理提供方改用 `continuable: true` 声明（移除 `prepareContinuable()`）；`subagents.listChildren()` 改为 `listDescendants()`；`interruptByParent` 改为 `interruptByUser`；宿主包要求 `cordis ~4.2.1`。更早的宿主不再受支持。
 
 ```sh
 dsh plugin --profile web add @y9931666/dsh-plugin-roundtable@next
@@ -165,7 +165,7 @@ dsh plugin --profile web add @y9931666/dsh-plugin-roundtable@next
 > `y9931666`，而 `@huanlin` 这个 scope 属于**另一个用户**（他也在发 DSH 插件）。
 > 历史 release-notes 里 `@huanlin/dsh-plugin-roundtable` 的安装命令一律不可用。
 >
-> **这一版是预发布（`1.0.0-rc.16`），所以装的时候要带 `@next`。** npm 对带预发布后缀的
+> **这一版是预发布（`1.0.0-rc.17`），所以装的时候要带 `@next`。** npm 对带预发布后缀的
 > 版本不会更新 `latest` 标签，`dsh plugin add @y9931666/dsh-plugin-roundtable` 可能拿到旧版
 > 或报找不到；`@next` 就是本插件预发布版的固定入口。稳定版发布后才可以省掉 `@next`。
 

@@ -13,6 +13,7 @@ import {
   describeRequestFailure,
   forgetNodeChild,
   locateNodeChild,
+  reconcileNodeLiveness,
   registerNodeChild,
 } from '../src/node-events.ts'
 
@@ -97,4 +98,65 @@ test('节点索引：空 childId 不入索引（spawn 失败的节点）', () =>
   __resetNodeIndexForTests()
   registerNodeChild('', { stateRoot: '/tmp', meetingId: 'm' })
   assert.equal(locateNodeChild(''), undefined, '空 id 绝不能命中任何会议')
+})
+
+// ---------------------------------------------------------------------------
+// 0.3.0-rc.4 适配回归：listChildren → listDescendants（整棵子树，需只认 depth=1）
+// ---------------------------------------------------------------------------
+
+/** 最小 ctx：agents.get 一律 undefined（节点都"离线"），只靠目录判定。 */
+function livenessCtx(entries, extra = {}) {
+  return {
+    logger: { warn() {} },
+    agents: { get: () => undefined },
+    subagents: entries === undefined
+      ? {}
+      : {
+        listDescendants: async () => entries,
+        ...extra,
+      },
+  }
+}
+
+const NODES = [
+  { key: 'a', id: 'child-a', status: 'idle' },
+  { key: 'b', id: 'grand-b', status: 'idle' },
+  { key: 'c', id: 'ghost-c', status: 'idle' },
+]
+
+test('0.3.0：listDescendants 只认深度为 1 的直接子级；孙级不算「该节点还在」', async () => {
+  const ctx = livenessCtx([
+    { id: 'child-a', kind: 'child', depth: 1 },
+    { id: 'grand-b', kind: 'child', depth: 2 },
+  ])
+  const result = await reconcileNodeLiveness(ctx, 'captain', NODES)
+  assert.equal(result.get('a'), 'ready')
+  assert.equal(result.get('b'), 'missing', 'depth=2 的孙级 id 不能被当成专家的直接子级')
+  assert.equal(result.get('c'), 'missing')
+})
+
+test('0.3.0：direct-child 的 diagnostic 条目仍算「宿主认识」', async () => {
+  const ctx = livenessCtx([
+    { id: 'child-a', kind: 'diagnostic', depth: 1, reason: 'corrupt' },
+  ])
+  const result = await reconcileNodeLiveness(ctx, 'captain', NODES)
+  assert.equal(result.get('a'), 'ready', '读不出目录的直接子级仍应保留，不能报成 missing')
+})
+
+test('旧宿主兜底：没有 listDescendants 时用 listChildren（无 depth 字段全算直接子级）', async () => {
+  const ctx = {
+    logger: { warn() {} },
+    agents: { get: () => undefined },
+    subagents: { listChildren: async () => [{ id: 'child-a' }] },
+  }
+  const result = await reconcileNodeLiveness(ctx, 'captain', NODES)
+  assert.equal(result.get('a'), 'ready')
+  assert.equal(result.get('b'), 'missing')
+})
+
+test('目录不可用（无 listDescendants）时退回旧语义：不把任何人判成 missing', async () => {
+  const ctx = livenessCtx(undefined)
+  const result = await reconcileNodeLiveness(ctx, 'captain', NODES)
+  assert.equal(result.get('a'), 'ready')
+  assert.equal(result.get('c'), 'ready')
 })

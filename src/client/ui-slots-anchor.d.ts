@@ -16,11 +16,23 @@
  * `import type` line here breaks both this file and `locales.ts` with
  * `TS2664: module '@deepseek-ai/dsh-client-ui-slots' cannot be found`.
  *
- * So: never add a top-level import/export to this file, and never delete it —
- * `@deepseek-ai/dsh-client-ui-slots` is genuinely unpublished (absent from
- * node_modules, from the npx cache's `.pnpm`, and from package-lock; it exists
- * only as a devDependency type anchor of `dsh-client-ui-renderer` and as a seed
- * entry in the web shell bundle).
+ * So: never add a top-level import/export to this file, and never delete it.
+ *
+ * ## State as of DSH 0.3.0-rc.4（rc.17 核对）
+ *
+ * `@deepseek-ai/dsh-client-ui-slots` **is published in 0.3.0** (it exists in
+ * the runtime's node_modules, and exports `./client` → `lib/types/client/index.d.ts`,
+ * which is where `SlotMap`, `SlotRegistry`, etc. are declared). It is still NOT
+ * a devDependency of this repo, so the ambient shim remains the way this repo's
+ * `tsc` sees the module — do not remove the shim on account of the package now
+ * existing upstream.
+ *
+ * The real 0.3.0 `SlotRegistry` face (from `dsh-client-ui-renderer/lib/types/client/
+ * registry.d.ts`) has: `register`, `registerFactory`, `inject`, `install`,
+ * `installLocale`, `provideRoot`, `installScope`, `bindStoreScope`, `renderSlot`,
+ * `entries`, `entriesOfSlot`, `snapshot`, `onEntryError`, `spec`, `subscribe`,
+ * `getVersion`. The mirror below keeps only the members a plugin may call
+ * (`install*`/`provide*`/`bind*`/`renderSlot` belong to the shell).
  *
  * ## What changed in v0.2.21
  *
@@ -58,11 +70,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
    *     inside its `root` registration;
    *   - `sidebar.panellist` (kind `list`) is declared by
    *     `@deepseek-ai/dsh-client-ui-sidebar`.
-   * Their published shapes are mirrored verbatim from
+   * Their published shapes are mirrored from
    * `dsh-client-ui-layout/lib/types/client/index.d.ts` and
    * `dsh-client-ui-sidebar/lib/types/client/contract/slots.d.ts` so
    * `slots.inject('main' | 'sidebar.panellist', …)` typechecks without pulling
    * either package into `peerDependencies` (that would make them load-gating).
+   *
+   * 0.3.0-rc.4 核对：`sidebar.panellist` 仍是 `kind: 'list'` / `scope: 'root'`，
+   * owner props 仍是 `SidebarPanelIconOwnerProps = { size: number; active: boolean }`
+   * （与下面一致）。0.3.0 新增的是 `sidebar.panellist.trailing` / `.actions` 等
+   * 邻接槽，本插件不使用，不在此镜像。
    */
   interface SlotMap {
     /** Central panel selected by a sidebar entry id (host-owned, key = panel id). */
@@ -74,7 +91,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'sidebar.panellist': {
       kind: 'list'
       scope: 'root'
-      /** Host `SidebarPanelIconOwnerProps`: requested edge in px + selected state. */
+      /** Host `SidebarPanelIconOwnerProps`（0.3.0-rc.4 仍为同形）: requested edge in px + selected state. */
       owner: {
         size: number
         active: boolean

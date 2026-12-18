@@ -294,8 +294,20 @@ export function interruptNode(ctx: Context, captain: Agent, childId: string): vo
  *
  * `ctx.subagents.interrupt` needs an ancestor Agent as its authority, so it is
  * useless on paths that only hold session ids (the RPC surface, or a captain
- * whose Agent is offline). The host's remote face is explicitly documented as
- * "what keeps a live child interruptible while its parent Agent is offline".
+ * whose Agent is offline).
+ *
+ * ## 0.3.0 语义变化（rc.16 适配时记录，rc.17 补注）
+ *
+ * 0.2.x：`interruptByParent(childId, parentId, 'continuable')` —— 按**父会话**授权。
+ * 0.3.0：`interruptByParent` 已移除，改为 `interruptByUser(childId)` —— 按**用户**
+ * 授权（`interrupt(childId, { kind: 'user' })`）。
+ *
+ * 核对宿主实现（0.3.0-rc.4 `dsh-subagent/lib/index.js`）：`interruptByUser` 只校验
+ * 请求形状，然后调 `interrupt(childId, { kind: 'user' })`；若该子会话当前没有
+ * live activation 则**静默返回**（不抛错），并恒返回 `{ accepted: true }`。
+ * 因此 `true` 的含义是「宿主接受了这次请求」，不是「确认打断了一个正在跑的专家」。
+ * 对本插件唯一的调用场景（删会议前顺手打断仍存活的节点，随后无论结果都删目录）
+ * 这完全满足需要：best-effort，不依赖父 Agent 是否在线。
  *
  * @returns true when the host accepted the request.
  */
@@ -304,13 +316,13 @@ export function interruptNodeByParent(ctx: Context, childId: string, _parentSess
   // 0.3.0 起宿主用 `interruptByUser(childId)` 取代了 `interruptByParent(...)`；
   // 旧宿主上的旧方法仍保留为兜底。
   const subagents = ctx.subagents as unknown as {
-    interruptByUser?: (childId: SessionId) => { accepted: boolean }
+    interruptByUser?: (childId: SessionId) => { accepted?: boolean }
     interruptByParent?: (childId: SessionId, parentId: SessionId, mode: 'continuable') => unknown
   }
   try {
     if (typeof subagents.interruptByUser === 'function') {
-      subagents.interruptByUser(childId as SessionId)
-      return true
+      const receipt = subagents.interruptByUser(childId as SessionId)
+      return receipt?.accepted !== false
     }
     if (typeof subagents.interruptByParent === 'function') {
       subagents.interruptByParent(childId as SessionId, _parentSessionId as SessionId, 'continuable')

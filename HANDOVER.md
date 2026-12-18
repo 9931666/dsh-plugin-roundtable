@@ -2,7 +2,7 @@
 
 > **给“下一个对话/下一位接手者”的入口。** 读完这一份就够，不需要回看之前的对话记录。
 >
-> 最后更新：2026-12-18 · 插件版本 `1.0.0-rc.16` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
+> 最后更新：2026-12-18 · 插件版本 `1.0.0-rc.17` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
 > 仓库：`F:\AI\DSH\1changyong\dsh-plugin-roundtable`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
@@ -20,8 +20,14 @@ rc.13 新增**决策账本**；rc.14 修通**思考路径**；rc.16 **版本适�
 
 ## 0.3 rc.16 做了什么（2026-12-18）：适配 DSH 0.3.0-rc.4
 
+> 后续：rc.17 已把这里的「rc.16 之后待办」逐条整改，见下方「0.4 rc.17」。
+
 宿主升级到 **0.3.0-rc.4** 后，本插件因 peer 区间 `^0.2.2-rc.5` 被启动时拒绝（`skipping profile bundle`）。
 本版只做**版本适配**，无新功能。
+
+> ⚠️ **重要事故（rc.16 提交）**：`c8ed95e` 把残留目录 `nm-trash-b/`（51 个旧 node_modules 文件）
+> 一起提交并 push 到了 `origin/main`。必须在自有终端做一次历史清理，见 §「git 历史清理」。
+> 之后的提交/推送**不要 `git add -A`**（该目录不会再被跟踪，但 `git status` 会一直提示 untracked）。
 
 | 层 | 改动 |
 | --- | --- |
@@ -35,13 +41,47 @@ rc.13 新增**决策账本**；rc.14 修通**思考路径**；rc.16 **版本适�
 > - `node_modules` 被沙箱加了"拒绝删除子项"权限 → 先 `Rename-Item node_modules node_modules.prev` 再重装。
 > - 判断兼容性别只靠 `tsc`：用 `dsh-app-boot` 导出的 `evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.4')` 调真实判定做前后对照。
 
-### rc.16 之后待办（已记录、未修）
+### rc.16 之后待办（已由 rc.17 整改，保留原文作核对）
 
-1. **`interruptByUser` 语义变化**：原 `interruptByParent` 是"父会话授权"，新接口是"用户授权"；无用户在场的自动清理路径是否总被接受，**未真机验证**。
-2. **`listDescendants` 返回整棵子树**：`knownChildIds` 现在把"所有后代"都当成认识；目前 `maxDepth=1` 无实际影响，将来允许专家再委派需改为只看 `depth===1` 或过滤 `kind==='child'`。
-3. **`ui-slots-anchor.d.ts` 手写镜像仍是旧注释**：slot 名与 `SidebarPanelIconOwnerProps` 的 `{ size, active }` 与 0.3.0 一致，但文档停在 0.2.x，未覆盖 0.3.0 的新 owner props（如 `SidebarPanelTrailingOwnerProps`）。
-4. **React 19 运行时警告未实测**：只过了 React 19.3 类型编译；浏览器控制台是否出现警告需真机刷新验证。
-5. 本机残留 `nm-trash-b`（旧 `node_modules` 重命名产物，权限拒删），不影响 git，可手动删。
+1. ✅ **`interruptByUser` 语义变化** —— rc.17 已核对 0.3.0-rc.4 宿主实现并修：尊重收据 `accepted`，语义写入 doc，4 项测试覆盖。
+2. ✅ **`listDescendants` 返回整棵子树** —— rc.17 已改为只认 `depth === 1` 直接子级（diagnostic 仍保留、旧 `listChildren` 兜底），4 项测试覆盖。
+3. ✅ **`ui-slots-anchor.d.ts` 注释过时** —— rc.17 已更新（0.3.0 已发布 ui-slots、真实 SlotRegistry 成员面、owner props 未变）。
+4. ◐ **React 19 运行时警告** —— rc.17 全量静态扫描两个插件 `src/client`，已移除 API / 常见警告模式**零命中**；真机浏览器警告仍需人工刷新确认。
+5. ⚠️ 本机残留 `nm-trash-b`（且已被误提交并推送，见上）—— 清理见下节。
+
+### git 历史清理（rc.16 误提交的 nm-trash-b/）
+
+`c8ed95e`（v1.0.0-rc.16）把 51 个 `nm-trash-b/` 文件提交并推送到了 GitHub。
+在自有终端执行（先确认无人依赖这个 commit 的哈希）：
+
+```powershell
+cd F:\AI\DSH\1changyong\dsh-plugin-roundtable
+git branch backup-before-cleanup-rc16        # 留一个本地备份分支
+git rm -r --cached nm-trash-b                 # 只取消跟踪，不删磁盘
+git commit -m "chore: remove accidentally committed nm-trash-b (node_modules residue)"
+# 此后 nm-trash-b 不再被跟踪；若要连历史一并清掉（强推需谨慎）：
+#   git rebase -i HEAD~2 → 把 c8ed95e 标 edit → git rm -r nm-trash-b → git commit --amend → git rebase --continue → git push --force-with-lease
+# 立刻删除磁盘残留（权限允许时）：
+Remove-Item nm-trash-b -Recurse -Force
+```
+
+> 如果远端还没有收到 `c8ed95e`，重写本地提交再普通 push 即可（无需强推）。
+> 如果已经收到（reflog 显示 `update by push`，大概率已收到），只能 `--force-with-lease`；或保留历史、只做上面的 `git rm -r --cached` 新增一个清理提交（更安全，但垃圾文件仍留在历史里）。
+
+---
+
+## 0.4 rc.17 做了什么（2026-12-18）：适配后续整改
+
+| 事项 | 改动 | 关键文件 |
+| --- | --- | --- |
+| `listDescendants` 深度过滤 | 只认 `depth === 1`；diagnostic 直接子级仍算认识；旧 `listChildren` 兜底 | `src/node-events.ts` |
+| `interruptByUser` 收据 | 尊重 `accepted` 收据（`accepted === false` 返回 false）；语义变化写入 doc | `src/members.ts` |
+| slot shim 文档 | 0.3.0 已发布 ui-slots、真实 SlotRegistry 成员面、owner props 未变 | `src/client/ui-slots-anchor.d.ts` |
+| React 19 静态扫描 | `ReactDOM.render`/`findDOMNode`/`defaultProps`/`propTypes`/无参 `useRef()`/全局 `JSX.Element`/字符串 ref/legacy 生命周期：**零命中** | 扫描脚本 `维护/scan-react19.mjs`（一次性） |
+| 回归测试 | 圆桌 +11 项（members 7、node-events 4） | `test/members.test.mjs`、`test/node-events.test.mjs` |
+
+**验证**：`tsc` 双端 0 错误 · 测试 **231/231**（rc.16 为 220）· 产物 `PLUGIN_VERSION = "1.0.0-rc.17"`。
+
 
 ---
 
