@@ -5,11 +5,15 @@
 
 import type { Meeting } from './types.ts'
 
-/** Which budget axis is exceeded, if any. */
+/** Which budget axis is exceeded, if any.
+ *
+ *  `usedRounds` 是**活动回合**数：每条落盘的发言/消息/代理思考各计 1 回合，
+ *  不再只数主持人 speak。这样专家互发或连续汇报也无法绕过轮次上限。
+ *  `meeting.round` 仍然是主持人为转录开启的讨论轮次编号，两者语义分开。 */
 export function budgetExceeded(meeting: Meeting): 'rounds' | 'tokens' | undefined {
-  // 设 N 轮就能开 N 轮：`round` 是"已开启的轮次"，只有想开第 N+1 轮时才触顶。
-  // （旧口径 `>=` 会让 maxRounds=10 实际只能开 9 轮——对面向用户的设置项不直觉。）
-  if (meeting.round > meeting.budget.maxRounds) return 'rounds'
+  // 设 N 回合就能写 N 条：旧会议若只填了 meeting.round、没有 usedRounds，
+  // 兼容地至少按 round 也拦一次，避免升级后旧数据突然变成 0 回合可用。
+  if (meeting.budget.usedRounds >= meeting.budget.maxRounds) return 'rounds'
   if (meeting.budget.usedTokens >= meeting.budget.maxTokens) return 'tokens'
   return undefined
 }
@@ -87,6 +91,12 @@ export function estimateTokens(text: string): number {
 /** Advance the meeting round and return the new round number. */
 export function beginRound(meeting: Meeting): number {
   meeting.round += 1
-  meeting.budget.usedRounds = meeting.round
   return meeting.round
+}
+
+/** Count one recorded activity (speech, message or proxy reasoning) against the
+ *  round cap. The gate must be checked before recording. Returns the new count. */
+export function beginActivity(meeting: Meeting): number {
+  meeting.budget.usedRounds += 1
+  return meeting.budget.usedRounds
 }

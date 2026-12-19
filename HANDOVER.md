@@ -2,7 +2,7 @@
 
 > **给“下一个对话/下一位接手者”的入口。** 读完这一份就够，不需要回看之前的对话记录。
 >
-> 最后更新：2026-12-19 · 插件版本 `1.0.0-rc.18` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
+> 最后更新：2026-12-19 · 插件版本 `1.0.0-rc.19` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
 > 仓库：`F:\AI\DSH\1changyong\dsh-plugin-roundtable`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
@@ -10,7 +10,8 @@
 ## 0. 一句话现状
 
 已适配 **DSH 0.3.0-rc.4**（rc.16）。功能齐备、全部门禁全绿。
-rc.13 新增**决策账本**；rc.14 修通**思考路径**；rc.16 **版本适配**（否则宿主启动时直接跳过本插件）。
+rc.13 新增**决策账本**；rc.14 修通**思考路径**；rc.16 **版本适配**（否则宿主启动时直接跳过本插件）；
+**rc.19 完成信任闭环整改**（见下方 0.6）：账本权限、多选结算、有向路由约束、活动回合额度，以及默认一页式决策收口报告 + 证据卡。
 
 > ⚠️ **发布状态**：rc.15 已发到 npm `next`（但宿主升到 0.3.0-rc.4 后它会被拒绝）；
 > **rc.16 是适配 0.3.0-rc.4 的修复版，尚未发布**。发布是当前第一优先级。
@@ -96,6 +97,31 @@ Remove-Item nm-trash-b -Recurse -Force
 
 > 现状提醒：npm `next` 上仍是 `1.0.0-rc.17`，本版 rc.18 已升版并生成 `release-notes/v1.0.0-rc.18.md`，**尚未 git commit / push / npm publish**。
 > 另：本环境无法启动浏览器截图，亮/暗主题与窄屏观感仍需刷新页面后人工确认一次。
+
+---
+
+## 0.6 rc.19 做了什么（2026-12-19）：信任闭环与决策收口报告
+
+> 这是对代码审查“亮点停留在展示层”的整改，**行为有变更**，未提交 git / 未发布 npm。
+
+| 项 | 改动 | 关键文件 |
+| --- | --- | --- |
+| 账本权限 | `roundtable_adjudicate` 仅主持人可调用；移除 `adjudged_by` 参数（旧客户端传了也拒绝）；`user` 裁决只能由真实决策卡结算写入 | `src/authority.ts`、`src/tools.ts` |
+| 账本只前进 | `adjudicateClaim` 持久化层拒绝覆盖已裁决主张 | `src/state.ts` |
+| 多选结算 | 逐选项匹配各主张，不再整段拼串猜；冲突/无指向保持未决 | `src/claim-verdict.ts` |
+| 拓扑路由 | 系统通道始终可用；egalitarian 下专家互发需匹配的边（forward 单向 / bidirectional 双向）；统筹/红队仍由主持人中转 | `src/routing.ts`、`src/tools.ts` |
+| 活动回合额度 | `usedRounds` 每条落盘发言/消息/代理思考 +1（`beginActivity`），专家互发不可绕过；`meeting.round` 仅作讨论轮次编号 | `src/budget.ts`、`src/tools.ts` |
+| 文案诚实化 | 设置卡/界面/状态/导出：“Token 预算” → “发言文本估算额度”；回到“活动回合”口径 | `src/plan.ts`、`src/locales.ts`、`src/tools.ts` |
+| 决策收口报告 | `roundtable_export_meeting` 默认 `format="brief"`，写出 `export-brief.md`；`format="full"` 保留 `export.md` 完整档案 | `src/decision-brief.ts`、`src/tools.ts` |
+| 证据卡 | 总纲/persona 增 `[证据]/[假设]/[反证]` 约定；报告渲染“证据卡”章节；`evidenceCards` 只认正式发言，不从自述猜 | `src/evidence-card.ts`、`src/decision-brief.ts`、`src/charter.ts`、`src/prompt.ts` |
+
+**验证（rc.19 实测）**：双端 `tsc --noEmit` 0 错 · 测试 **266/266** · compatibility **45/45** · `verify-package --strict` **21/21** · 构建成功（`lib/index.js` ≈256.6 kB 含新模块）。
+**运行态**：profile junction 仍指向本仓库；`lib/` 已重建，但**宿主要重启 / 刷新才会加载新的宿主半体**（本轮没有重启宿主）。
+
+**明确未做（后续候选）**：
+1. **按需加载低频工具**未启用——宿主 `deferLoading` 只在部分模型路由原生生效，其余会退化为常驻，未逐路由实测前不冒进；
+2. 圆桌 `redteam` 与相邻 Crossfire 的评审职责收敛、旧宿主兼容分支清理（属架构后续）；
+3. 代理思考仍只返回模板并把任务摘要记入转录，尚未做成“推理 → 参数 → 产物”的可追溯记录。
 
 
 ---

@@ -52,7 +52,7 @@ import { aggregateUtterances, extractCore } from './aggregator.ts'
 import { forgetNodeChild, reconcileNodeLiveness, registerNodeChild } from './node-events.ts'
 import { meetingRealUsage, sessionPressureOf } from './token-usage.ts'
 import { proxyThinkingPrompt } from './proxy-thinking.ts'
-import { assertUsable, beginRound, budgetExceeded, estimateTokens, markMuted } from './budget.ts'
+import { assertUsable, beginActivity, beginRound, budgetExceeded, estimateTokens, markMuted } from './budget.ts'
 import { deliverToNode, interruptNode, spawnNode, steerCaptain, type MemberRuntimeConfig } from './members.ts'
 import { splitByMarkers, splitUtterance, type SplitLlmLike } from './review-split.ts'
 import {
@@ -63,6 +63,9 @@ import {
   type MeetingDraft,
 } from './plan.ts'
 import { listInvocableSkills, type SkillSummaryLike } from './skills.ts'
+import { routeDenial } from './routing.ts'
+import { adjudicationRefusal } from './authority.ts'
+import { buildDecisionBrief, renderDecisionBrief } from './decision-brief.ts'
 
 /** Resolved plugin config consumed by the tools. */
 export interface ToolsConfig {
@@ -303,6 +306,8 @@ async function recordUtterance(
   // trip. Experts speak inside the round their captain opened.
   if (options.opensNewRound === true) beginRound(meeting)
   await assertUsablePersisting(stateRoot, meeting)
+  // 回合额度按活动计：专家消息、定向发言、主持人的推进与代理思考都算一条。
+  beginActivity(meeting)
   const full: MeetingUtterance = {
     ...utterance,
     id: randomUUID(),
@@ -462,7 +467,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         description: `Collaboration mode. Defaults to "${config.defaultMode}". "orchestrated" = captain relays everything; "egalitarian" = experts debate peer-to-peer under a budget (use max_rounds/max_tokens to bound it); "redteam" = 针锋相对评审 of a settled plan (experts attack the plan).`,
       },
       max_rounds: { type: 'integer', description: `Debate round cap (default ${DEFAULT_MAX_ROUNDS}); exceeding it mutes the meeting.` },
-      max_tokens: { type: 'integer', description: `Total token budget for the meeting transcript (default ${DEFAULT_MAX_TOKENS}); exceeding it mutes the meeting.` },
+      max_tokens: { type: 'integer', description: `Estimated spoken-text token quota (default ${DEFAULT_MAX_TOKENS}); counts recorded text only, not real model spend. Use provider limits for hard cost control.` },
       kb_path: { type: 'string', description: '知识库目录（可选）：主持人按需读取其中文件并转交专家。相对路径按工作区解析。' },
       skills: {
         type: 'array',
@@ -600,7 +605,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         description: '本轮相对上一版草案的变更点（revised 卡片顶部逐条显示；没有就留空，不要编）。',
       },
       max_rounds: { type: 'integer', description: '轮数上限；缺省用设置页默认值。' },
-      max_tokens: { type: 'integer', description: 'Token 预算；缺省用设置页默认值。' },
+      max_tokens: { type: 'integer', description: '发言文本估算额度；不是真实模型花费。缺省用设置页默认值。' },
       kb_path: { type: 'string', description: '知识库目录（可空）。' },
       skills: { type: 'array', items: { type: 'string' }, description: '选中 skill 的名称清单（可空）。' },
       skill_delivery: { type: 'string', enum: ['relay', 'direct'], description: 'skill 传递方式；缺省用设置页默认值。' },
@@ -1080,9 +1085,10 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         const { meeting, identity } = await requireFreshParticipant(stateRoot, located.id, caller.id)
         await assertUsablePersisting(stateRoot, meeting)
         const speaker = identity.kind === 'captain' ? CAPTAIN_KEY : identity.name
-        if (meeting.mode !== 'egalitarian' && identity.kind === 'node' && to !== CAPTAIN_KEY) {
-          throw new Error('orchestrated/redteam mode: nodes report to the captain only — the captain relays between nodes')
-        }
+        // 有向边现在参与真实路由约束：系统通道（主持人与专家之间、专家到汇总）
+        // 始终可用；专家间直达按 edge.direction 生效，且只在 egalitarian 模式开放。
+        const denial = routeDenial(meeting, speaker, to)
+        if (denial !== undefined) throw new Error(denial)
         if (to === CAPTAIN_KEY) {
           // Captain-bound messages are persisted in the transcript; live steering happens after the lock.
           await recordUtterance(stateRoot, meeting, { nodeKey: speaker, kind: 'speech', content, to: CAPTAIN_KEY })
@@ -1261,6 +1267,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           answer: `${chosen ?? ''} ${customAnswer ?? ''}`.trim(),
           chosen: chosen ?? '',
           customAnswer,
+          selected,
           claims,
           claimIds,
         })
@@ -1376,7 +1383,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
 
   ctx.tools.register(defineTool({
     name: 'roundtable_adjudicate',
-    description: 'Record a verdict on ONE claim: accepted / rejected / parked. The reason is mandatory — a verdict without a reason is a mood, not a decision. adjudged_by defaults to "captain"; use "user" ONLY when the user actually said so, quoting them in reason. Settled claims are never overwritten: the ledger only moves forward.',
+    description: 'Captain-only. Record the captain\'s verdict on ONE claim: accepted / rejected / parked; reason is mandatory. A verdict without a reason is a mood, not a decision. Settled claims are never overwritten. This tool cannot record a verdict attributed to the user — ask the human with roundtable_request_decision and let the factual answer settle the ledger.',
     parameters: {
       claim_id: { type: 'string', required: true, description: 'Claim id exactly as shown by the ledger or roundtable_claim.' },
       status: {
@@ -1385,12 +1392,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         enum: ['accepted', 'rejected', 'parked'],
         description: 'accepted = adopt; rejected = explicitly no; parked = deliberately not now (a decision, not an omission).',
       },
-      reason: { type: 'string', required: true, description: 'Why. For a user verdict, quote what the user said.' },
-      adjudged_by: {
-        type: 'string',
-        enum: ['captain', 'user'],
-        description: 'Who decided; default "captain". "user" asserts the human said so.',
-      },
+      reason: { type: 'string', required: true, description: 'Why the captain decided this.' },
     },
     output: {
       schema: {
@@ -1408,9 +1410,9 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       }],
     },
     async execute(args, exec) {
-      const caller = requireAnyParticipant(exec)
+      const caller = requireCaptain(exec)
       const stateRoot = stateRootOf(workspaceOf(caller), config.stateDir)
-      const located = await locateParticipantMeeting(stateRoot, caller.id)
+      const located = await locateCaptainMeeting(stateRoot, caller.id)
       const claimId = String(args.claim_id ?? '').trim()
       const status = args.status
       if (status !== 'accepted' && status !== 'rejected' && status !== 'parked') {
@@ -1420,11 +1422,13 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       if (reason === '') throw new Error('reason must not be empty — a verdict without a reason is not a decision')
       await withMeetingLock(meetingLockKey(stateRoot, located.id), async () => {
         const { meeting } = await requireFreshParticipant(stateRoot, located.id, caller.id)
+        const refusal = adjudicationRefusal(meeting, caller.id, args as Record<string, unknown>)
+        if (refusal !== undefined) throw new Error(refusal)
         await assertUsablePersisting(stateRoot, meeting)
       })
       const applied = await adjudicateClaim(stateRoot, located.id, claimId, {
         status,
-        adjudgedBy: args.adjudged_by === 'user' ? 'user' : 'captain',
+        adjudgedBy: 'captain',
         reason,
       })
       if (applied === undefined) {
@@ -1993,9 +1997,10 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
 
   ctx.tools.register(defineTool({
     name: 'roundtable_export_meeting',
-    description: 'Export the WHOLE meeting — issue-style header (plugin version, mode, time span, budget), goal, expert roster, the decision log, every round of the transcript with speaker → audience, the review record when one exists, and the user adjustment log — as a Markdown deliverable. Returns the Markdown AND writes it to <meetingDir>/export.md so the user can open the file directly. It works on an in-progress meeting too (the header then marks it as a snapshot). Requires the captain.',
+    description: 'Export the meeting as a Markdown deliverable. format="brief" (preferred first result for the user) is a one-page decision brief: goal, adopted decisions with reasons/deciders, open/rejected/parked claims, dissent, next actions and reading caveats. format="full" is the complete archive with every transcript line. Writes export-brief.md or export.md under the meeting directory unless save=false. Works in progress/muted. Requires the captain.',
     parameters: {
-      save: { type: 'boolean', description: 'Also write the Markdown to <meetingDir>/export.md (default true). Pass false to only return the text.' },
+      save: { type: 'boolean', description: 'Write the brief to <meetingDir>/export-brief.md or the full archive to <meetingDir>/export.md (default true). Pass false to only return the text.' },
+      format: { type: 'string', enum: ['brief', 'full'], description: 'brief = 一页式决策收口报告（默认）；full = 完整会议档案。' },
     },
     output: {
       schema: {
@@ -2023,10 +2028,13 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         const { actions } = await readUserActionsReport(stateRoot, fresh.id)
         const review = await readReview(stateRoot, fresh.id)
         const claims = await readClaimList(stateRoot, fresh.id)
-        const markdown = renderMeetingMarkdown(fresh, utterances, actions, review, claims)
+        const brief = args.format !== 'full'
+        const markdown = brief
+          ? renderDecisionBrief(buildDecisionBrief({ meeting: fresh, claims, utterances, review }))
+          : renderMeetingMarkdown(fresh, utterances, actions, review, claims)
         const bytes = Buffer.byteLength(markdown, 'utf8')
         if (args.save === false) return { markdown, saved_to: '', bytes }
-        const file = join(meetingDirOf(stateRoot, fresh.id), 'export.md')
+        const file = join(meetingDirOf(stateRoot, fresh.id), brief ? 'export-brief.md' : 'export.md')
         await writeTextAtomic(file, markdown)
         return { markdown, saved_to: file, bytes }
       }, { allowMuted: true })
@@ -2038,7 +2046,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
     description: 'Adjust the meeting budget. Top up max_rounds/max_tokens to unmute (闭麦后恢复) a muted meeting, or tighten them. Requires the captain.',
     parameters: {
       max_rounds: { type: 'integer', description: 'New round cap.' },
-      max_tokens: { type: 'integer', description: 'New total token budget.' },
+      max_tokens: { type: 'integer', description: 'New spoken-text estimate quota (not real model spend).' },
     },
     output: {
       schema: {
@@ -2240,7 +2248,7 @@ function renderStatus(value: Record<string, unknown>): string {
   const lines: string[] = [
     `Meeting "${String(value.meeting_name)}" (id ${String(value.meeting_id)}, mode ${String(value.mode)}, status ${String(value.status)}, round ${String(value.round)})`,
     `Knowledge base path: ${String(value.kb_path ?? '') === '' ? '(none)' : String(value.kb_path)}`,
-    `Budget: ${String(budget.used_rounds)}/${String(budget.max_rounds)} rounds, ${String(budget.used_tokens)}/${String(budget.max_tokens)} tokens (spoken-text estimate only — NOT the real LLM spend)`,
+    `Quota: ${String(budget.used_rounds)}/${String(budget.max_rounds)} activity turns, ${String(budget.used_tokens)}/${String(budget.max_tokens)} spoken-text estimate (NOT the real LLM spend)`,
     realLine,
     ledgerLine,
     ...ledgerLines,
@@ -2329,7 +2337,7 @@ function renderReviewMarkdown(review: ReviewRecord, meeting: Meeting): string {
     .filter((node) => node.status !== 'removed')
     .map((node) => `${node.key}（${node.provider ?? '-'}/${node.model ?? '-'}）`)
   out.push(`- **专家**：${expertRoutes.length === 0 ? '-' : expertRoutes.join('、')}`)
-  out.push(`- **预算用量**：${meeting.budget.usedRounds}/${meeting.budget.maxRounds} 轮 · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} token`)
+  out.push(`- **额度用量**：${meeting.budget.usedRounds}/${meeting.budget.maxRounds} 条活动 · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} 发言文本估算（不是真实花费）`)
   out.push(`- **真实用量**：${realUsageLine(meeting)}`)
   out.push('---', '')
   out.push(renderReviewBody(review))
@@ -2449,7 +2457,7 @@ export function renderMeetingMarkdown(
   out.push(`- **状态**：${meeting.status}${running ? '（进行中快照）' : ''}`)
   out.push(`- **创建时间**：${formatStamp(meeting.createdAt)}`)
   out.push(`- **${running ? '最后更新' : '结束时间'}**：${formatStamp(meeting.updatedAt)}`)
-  out.push(`- **预算用量**：${meeting.budget.usedRounds}/${meeting.budget.maxRounds} 轮 · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} token`)
+  out.push(`- **额度用量**：${meeting.budget.usedRounds}/${meeting.budget.maxRounds} 条活动 · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} 发言文本估算（不是真实花费）`)
   out.push(`- **真实用量**：${realUsageLine(meeting)}`)
   if ((meeting.kbPath ?? '') !== '') out.push(`- **知识库**：${meeting.kbPath}`)
   if ((meeting.skills ?? []).length > 0) {

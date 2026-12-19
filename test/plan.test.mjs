@@ -39,7 +39,7 @@ test('卡片包含会议设置表必需的每一项参数', () => {
     '## 会议设置',
     '架构评审',
     'orchestrated',
-    '6 轮',
+    '6 条',
     '120000',
     '/workspace/kb',
     'pdf-fill',
@@ -57,7 +57,8 @@ test('会议设置是一张带表头与分隔行的 Markdown 表', () => {
   assert.ok(card.includes('| 项 | 值 |'), '会议设置表缺少表头')
   assert.ok(card.includes('| --- | --- |'), '会议设置表缺少分隔行')
   assert.ok(lineWith(card, '| 会议名称 |').includes('| 架构评审 |'))
-  assert.ok(lineWith(card, '| Token 预算 |').includes('120000 tokens'))
+  assert.ok(lineWith(card, '| 文本估算额度 |').includes('120000'), '应展示发言文本估算额度')
+  assert.ok(lineWith(card, '| 文本估算额度 |').includes('不是真实模型花费'), '不能把估算额度说成真实模型账单')
   assert.ok(lineWith(card, '| 专家数量 |').includes('2 位'))
 })
 

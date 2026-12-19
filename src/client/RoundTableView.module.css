@@ -10,10 +10,15 @@
   height: 100%;
   min-height: 0;
   gap: 16px;
-  padding: 16px 20px 20px;
+  padding: 16px;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
   font-variant-numeric: tabular-nums;
+}
+
+/* 嵌入全局面板时：顶部留白与左侧标题块同一 16px 刻度，左右内边距也收齐。 */
+.root[data-embedded="true"] {
+  padding-top: 16px;
 }
 
 /* ---------- main column ---------- */
@@ -40,6 +45,41 @@
   align-items: center;
   gap: 8px 10px;
   flex-wrap: wrap;
+}
+
+/* 嵌入全局面板：会议名过长时自身省略，保证整套标题 + 右侧三个操作始终同一排
+   （不因徽章增多而把按钮挤到下一行）。 */
+.root[data-embedded="true"] .titleRow {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.root[data-embedded="true"] .meetingName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.root[data-embedded="true"] .titleRow > .badge,
+.root[data-embedded="true"] .titleRow > .round,
+.root[data-embedded="true"] .titleRow > .reviewBadge {
+  flex: none;
+}
+
+.root[data-embedded="true"] .titleTrailing {
+  flex: none;
+  margin-left: auto;
+}
+
+/* 全局面板通过 trailing 插槽把工作区/刷新/删除放进标题行，靠右对齐。 */
+.titleTrailing {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .meetingName {

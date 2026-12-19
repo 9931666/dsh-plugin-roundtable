@@ -126,7 +126,7 @@ export function nodePersona(
 工作规则：
 1. 收到任务后执行一整轮工作，再用 roundtable_speak 汇报（to 留空 = 交网关）；只有需要某人**立刻行动**时才用 roundtable_send_message。
 2. 按总纲第三节的格式发言，并采用报告信封 ${REPORT_ENVELOPE}：结论 ≤3 条，其余内容一律省略（[核心产出] 即网关抓取的段落）。
-3. 主持人转来的引用不足以判断时，自己读 ${stateDir}/${meeting.id}/transcript.jsonl 取原文（只读，严禁直接修改；一切状态变更走 roundtable_* 工具）。
+3. 主持人转来的引用不足以判断时，自己读 ${stateDir}/${meeting.id}/transcript.jsonl 取原文（只读，严禁直接修改；一切状态变更走 roundtable_* 工具）。重要结论写 [证据]（文件:行号 / 可复现步骤 / 论证链）、[假设]、[反证]；没有证据就说没有。你的思考过程自述不等于证据。
 4. 你是专家不是主持人：不创建/移除节点、不修改连线、不发起人类决策、不结束会议。
 ${skillSection(meeting, skill)}
 ${focus === '' ? '' : `${focus}\n`}${modeRule}

@@ -93,7 +93,7 @@ test('全局面板：删除成功后立即从本地会议数组移除该场，�
 })
 
 test('受控与会话标签页两条路径的删除行为分开：受控交回上层结算，非受控仍是本地清空', () => {
-  assert.match(view, /if \(usingExternal\) props\.onMeetingDeleted\?\.\(meeting\.id\)\s*\n\s*else setSelectedId\(undefined\)/)
+  assert.match(view, /\{!usingExternal \? \(\s*<MeetingDeleteButton[\s\S]{0,800}onDeleted=\{\(\) => \{\s*setSelectedId\(undefined\)/)
   assert.match(view, /onChange=\{\(event\) => setSelectedId\(event\.target\.value\)\}/)
 })
 
@@ -143,15 +143,90 @@ test('标题行的会议状态也用本地化文案，不直接向用户暴露 a
 })
 
 test('删除失败不得把会议从列表里先摘掉：仅 result.ok 才通知上层 / 清空选中', () => {
-  assert.match(view, /'roundtable\/meeting\.delete'[\s\S]{0,600}if \(!result\.ok\)[\s\S]{0,200}return/)
-  const deleteBlock = view.slice(view.indexOf("'roundtable/meeting.delete'"), view.indexOf("'roundtable/meeting.delete'") + 1300)
-  const failCheck = deleteBlock.indexOf('if (!result.ok)')
-  const notify = deleteBlock.indexOf('onMeetingDeleted?.(meeting.id)')
-  assert.ok(failCheck > 0 && notify > failCheck, '必须先检查失败，成功后才 onMeetingDeleted')
-  assert.match(view, /translate\('meetingDeleteFailed'\)/)
+  // 删除逻辑集中在共享组件 MeetingDeleteButton：失败只回调 onError（不调 onDeleted），
+  // 只有 result.ok 才回调 onDeleted；调用方负责把 onError 转成可见提示。
+  const del = readFileSync(join(root, 'src/client/MeetingDeleteButton.tsx'), 'utf8')
+  assert.match(del, /'roundtable\/meeting\.delete'[\s\S]{0,500}if \(!result\.ok\)[\s\S]{0,200}return/)
+  const failCheck = del.indexOf('if (!result.ok)')
+  const notify = del.indexOf('onDeleted()')
+  assert.ok(failCheck > 0 && notify > failCheck, '必须先检查失败，成功后才 onDeleted')
+  assert.ok(!del.slice(del.indexOf('if (!result.ok)'), del.indexOf('onDeleted()')).includes('onDeleted'))
+  assert.match(del, /translateNothing|t\('meetingDeleteFailed'\)|t\('meetingDelete'\)/)
+  assert.match(view, /<MeetingDeleteButton[\s\S]{0,500}onError=\{\(message\) => setToast\(\{ kind: 'err', text: message \}\)\}/)
+  assert.match(panel, /<MeetingDeleteButton[\s\S]{0,500}onError=\{setDeleteError\}/)
 })
 
 test('焦点环：选中卡片聚焦时保留外环；会议下拉聚焦不使用 outline:none 单独降级', () => {
   assert.match(panelCss, /\.itemActive:focus-visible \{[^}]*box-shadow:[^}]*inset 3px 0 0 var\(--rt-panel-accent\)[^}]*0 0 0 3px/s)
   assert.match(viewCss, /\.meetingSelect:focus-visible \{[^}]*outline: 2px solid var\(--rt-accent\)/s)
+})
+
+test('左栏可收：全局面板有会议列表开关与受控展开态', () => {
+  assert.match(panel, /const \[leftOpen, setLeftOpen\] = useState\(true\)/)
+  assert.match(panel, /aria-expanded="true"/)
+  assert.match(panel, /aria-controls="roundtable-meeting-list"/)
+  assert.match(panel, /onClick=\{\(\) => setLeftOpen\(true\)\}/)
+  assert.match(panel, /data-left-open=\{leftOpen \? 'true' : 'false'\}/)
+})
+
+test('右栏保留常驻：不提供收起开关；嵌入全局面板只隐藏重复的会议选择器，状态头保留', () => {
+  assert.ok(!view.includes('rightOpen'))
+  assert.ok(!view.includes('sidebarToggle'))
+  assert.ok(!view.includes('sidebarReopen'))
+  assert.ok(!view.includes('roundtable-right-panel'))
+  assert.match(view, /<div className=\{styles\.header\}>/)
+  assert.match(view, /\{!usingExternal && shownMeetings\.length > 1 \? \(/)
+  assert.match(view, /<aside className=\{styles\.sidebar\}>/)
+})
+
+test('单顶栏布局：左侧标题块与会议清单同列；左栏收起时整块不渲染，圆桌 logo 作为标题行前导按钮', () => {
+  assert.match(panel, /data-left-open=\{leftOpen \? 'true' : 'false'\}/)
+  // 展开：标题块和清单都在左栏容器里渲染。
+  assert.match(panel, /\{leftOpen \? \(\s*<div className=\{styles\.leftColumn\}>[\s\S]{0,1200}className=\{styles\.leftHeader\}[\s\S]{0,1400}t\('sidebarEntry'\)/)
+  // 收起：左栏整块不渲染（不残留窄竖条），圆桌 logo 通过 leading 进入标题行首（与会议标题同一行）。
+  assert.match(panel, /leading=\{leftOpen \? undefined : \(\s*<button[\s\S]{0,500}className=\{styles\.reopenMark\}[\s\S]{0,400}<InlineIcon name="roundtable"/)
+  assert.match(view, /\{props\.leading\}\s*<span className=\{styles\.meetingName\}>/)
+  // 两列（左栏 | 主区），没有独立的 topbar 行；收起态只剩主区一列。
+  assert.match(panelCss, /\.root \{[\s\S]{0,500}display: grid;[\s\S]{0,200}grid-template-areas: 'left detail';/)
+  assert.match(panelCss, /\.root\[data-left-open="false"\] \{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-areas: 'detail';/)
+  assert.ok(!panelCss.includes('grid-area: topbar'))
+  assert.match(panelCss, /\.reopenMark \{[\s\S]{0,500}color: var\(--rt-panel-accent\);[\s\S]{0,500}\.reopenMark:focus-visible/)
+  // 窄屏的网格规则只改展开态，不覆盖收起态单列布局。
+  assert.ok(!/data-left-open="false"[\s\S]{0,120}grid-template-columns/.test(panelCss.slice(panelCss.indexOf('@media (max-width: 1180px)'))))
+  // 嵌入模式顶部留白与左侧标题块同为 16px 刻度。
+  assert.match(viewCss, /\.root\[data-embedded="true"\] \{\s*padding-top: 16px;/)
+})
+
+test('单顶栏：会议标题与 筛选 / 刷新 / 删除会议 同一水平带，不折行、不重复', () => {
+  // 全局面板把三个控件作为 trailing 传入 RoundTableView 的标题行。
+  assert.match(panel, /trailing=\{\(/)
+  assert.match(view, /\{props\.trailing \? <div className=\{styles\.titleTrailing\}>\{props\.trailing\}<\/div> : null\}/)
+  assert.match(viewCss, /\.titleTrailing \{[^}]*margin-left: auto;/)
+  assert.match(panelCss, /\.controls \{[^}]*flex-wrap: nowrap;/)
+  assert.match(panelCss, /\.refresh \{[^}]*flex: none;[^}]*white-space: nowrap;/)
+  // 全局面板：顺序是 工作区筛选 → 刷新 → 删除会议，删除按钮在同一组里。
+  assert.match(panel, /<select[\s\S]{0,1200}className=\{styles\.refresh\} onClick=\{\(\) => \{ void load\(\) \}\}[\s\S]{0,600}<MeetingDeleteButton[\s\S]{0,500}onError=\{setDeleteError\}/)
+  // 嵌入时右栏不重复渲染删除按钮；标签页保留自己的入口。
+  assert.match(view, /\{!usingExternal \? \(\s*<MeetingDeleteButton/)
+  // 删除按钮与刷新同尺寸，但走危险色样式（hover 变红），不会看起来像普通刷新。
+  assert.match(panel, /className=\{`\$\{styles\.refresh\} \$\{styles\.destructive\}`\}/)
+  assert.match(panelCss, /\.destructive \{[^}]*color: var\(--dsw-alias-state-error-primary\);/)
+})
+
+test('分栏方框图标：与官方侧栏图标形状对应，样式走主题令牌且有焦点环', () => {
+  const icons = readFileSync(join(root, 'src/client/icons.tsx'), 'utf8')
+  assert.ok(icons.includes("'panelLeft'"))
+  const shape = icons.slice(icons.indexOf('panelLeft: ('), icons.indexOf('// skill'))
+  assert.match(shape, /width="11\.6" height="9\.6"/, '圆角外框')
+  assert.match(shape, /M6\.2 3\.2v9\.6/, '偏左的竖向分隔线')
+  assert.match(panelCss, /\.panelToggle \{[\s\S]{0,400}color: var\(--rt-panel-fg-2\)/)
+  assert.match(panelCss, /\.panelToggle:focus-visible \{[^}]*outline: 2px solid var\(--rt-panel-accent\)/)
+})
+
+test('样式注入回归：插件热重载时必须用新 CSS 替换同名 <style>，不能旧 CSS 配新 JSX', () => {
+  const buildConfig = readFileSync(join(root, 'tsdown.config.ts'), 'utf8')
+  assert.ok(buildConfig.includes('const existing = document.querySelector('))
+  assert.ok(buildConfig.includes('existing ?? document.createElement('))
+  assert.ok(buildConfig.includes('tag.textContent = css'))
+  assert.ok(buildConfig.includes('if (existing === null) document.head.appendChild(tag);'))
 })

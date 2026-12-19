@@ -60,9 +60,9 @@ export interface MeetingDraft {
   goal: string
   /** 协作模式。 */
   mode: 'orchestrated' | 'egalitarian' | 'redteam'
-  /** 轮数上限，超限闭麦。 */
+  /** 活动回合上限（每条发言/消息/代理思考计 1），超限闭麦。 */
   maxRounds: number
-  /** Token 预算上限，超限闭麦。 */
+  /** 发言文本估算额度上限（不是真实模型账单），超限闭麦。 */
   maxTokens: number
   /** 知识库目录（可空）：主持人按需读取其中文件转交专家。 */
   kbPath: string
@@ -219,8 +219,8 @@ export function formatMeetingDraft(
   const settingsRows: string[][] = [
     ['会议名称', cellOr(draft.name, '（未命名）')],
     ['协作模式', modeLabel(draft.mode)],
-    ['轮数上限', `${draft.maxRounds} 轮（超限自动闭麦）`],
-    ['Token 预算', `${draft.maxTokens} tokens（超限自动闭麦）`],
+    ['回合上限', `${draft.maxRounds} 条（每次发言/消息/代理思考计 1 条，超限闭麦）`],
+    ['文本估算额度', `${draft.maxTokens}（只估算已记录发言的文本 token，不是真实模型花费；超限闭麦）`],
     ['知识库', cellOr(draft.kbPath, '（未设置：专家需要资料时由主持人按需读取转交）')],
     ['选中 skill', cell(skills)],
     ['skill 传递方式', deliveryLabel(draft.skillDelivery)],

@@ -24,6 +24,7 @@ import type { RoundTableKey } from './locales.ts'
 import { hasReasoning, parseSpeech } from './speech.ts'
 import { BRAND_LOGOS } from './brand-logos.generated.ts'
 import { InlineIcon } from './icons.tsx'
+import { MeetingDeleteButton } from './MeetingDeleteButton.tsx'
 import styles from './RoundTableView.module.css'
 
 export interface RoundTableViewInjected {
@@ -52,6 +53,16 @@ export interface RoundTableViewProps extends RoundTableViewInjected {
   providedMeetings?: WireMeeting[]
   /** 某场会议已被删除：请上层立即刷新自己的会议列表（仅受控模式）。 */
   onMeetingDeleted?: (meetingId: string) => void
+  /**
+   * 标题行最前面的节点（全局面板在左栏收起时把圆桌 logo 展开按钮放这里）。
+   * 不传 = 原样；会话标签页永远不传。
+   */
+  leading?: React.ReactNode
+  /**
+   * 标题行最右侧的节点（全局面板把「工作区/刷新/删除」三个按钮放这里，
+   * 与会议标题同一水平带）。不传 = 原样。
+   */
+  trailing?: React.ReactNode
 }
 
 interface Point { x: number; y: number }
@@ -1358,10 +1369,11 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
   )
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-embedded={usingExternal ? 'true' : 'false'}>
       <div className={styles.main}>
         <div className={styles.header}>
           <div className={styles.titleRow}>
+            {props.leading}
             <span className={styles.meetingName}>{meeting.name}</span>
             {/* 全局面板已在左侧列出会议并掌控选中态；这里再给一个下拉会变成
                 两套选择器，和左侧高亮互相打架。会话标签页（不受控）仍保留。 */}
@@ -1403,6 +1415,7 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
                     : ` · ${translate('reviewStatusReviewing')}`}
               </button>
             ) : null}
+            {props.trailing ? <div className={styles.titleTrailing}>{props.trailing}</div> : null}
           </div>
           <div className={styles.budgetRow}>
             <span className={styles.budgetLabel}>{translate('roundsBudget')}</span>
@@ -1560,33 +1573,22 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
           {pendingActionCount > 0 ? (
             <span className={styles.pendingBadge}>{translate('pendingBadge').replace('{n}', String(pendingActionCount))}</span>
           ) : null}
-          <button
-            type="button"
-            className={styles.meetingDelete}
-            aria-label={translate('meetingDelete')}
-            title={translate('meetingDelete')}
-            onClick={() => {
-              const confirmed = window.confirm(translate('meetingDeleteConfirm').replace('{name}', meeting.name))
-              if (!confirmed) return
-              void rpc<{ deleted?: boolean }>('roundtable/meeting.delete', { meetingId: meeting.id, ...workspaceTag(meeting.id) })
-                .then((result) => {
-                  // 删除失败（权限 / 锁 / 磁盘错误）时绝不能把会议从列表里先摘掉：
-                  // 否则左侧消失、右侧切到别的会议，看起来像已删除，下一次轮询又冒回来。
-                  if (!result.ok) {
-                    setToast({ kind: 'err', text: result.error?.message ?? translate('meetingDeleteFailed') })
-                    return
-                  }
-                  // 受控模式由上层移除这一场并重新结算选中；非受控模式清空本地选中。
-                  if (usingExternal) props.onMeetingDeleted?.(meeting.id)
-                  else setSelectedId(undefined)
-                  void refresh()
-                })
-                .catch(() => setToast({ kind: 'err', text: translate('meetingDeleteFailed') }))
-            }}
-          >
-            <InlineIcon name="trash" size={14} />
-            {translate('meetingDelete')}
-          </button>
+          {/* 嵌入全局面板时删除入口统一在顶栏（和筛选/刷新同一排），右栏不重复。 */}
+          {!usingExternal ? (
+            <MeetingDeleteButton
+              rpc={rpc}
+              t={translate}
+              meetingId={meeting.id}
+              meetingName={meeting.name}
+              workspace={meeting.workspace}
+              className={styles.meetingDelete}
+              onDeleted={() => {
+                setSelectedId(undefined)
+                void refresh()
+              }}
+              onError={(message) => setToast({ kind: 'err', text: message })}
+            />
+          ) : null}
         </div>
         <section className={panelClass('agents')} data-rt-panel="agents">
           <div className={styles.panelTitleRow}>
@@ -1613,7 +1615,6 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
                   {brandAvatar(brand, 'list')}
                   <div className={styles.agentInfo}>
                     <div className={styles.agentName}>{node.key}</div>
-                    <div className={styles.agentRole}>{node.role}</div>
                   </div>
                   {queuedRemove ? (
                     <span className={styles.agentQueuedRemove}>{translate('managePendingRemove')}</span>
@@ -1634,15 +1635,6 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
         <section className={panelClass('tasks')} data-rt-panel="tasks">
           <div className={styles.panelTitleRow}>
             <span className={styles.panelTitle}>{translate('tasks')}</span>
-            <button
-              type="button"
-              className={styles.panelAdd}
-              aria-label={translate('editAgents')}
-              title={translate('editAgents')}
-              onClick={openManage}
-            >
-              ＋
-            </button>
           </div>
           <div className={styles.panelBody}>
             {meeting.nodes.map((node) => {

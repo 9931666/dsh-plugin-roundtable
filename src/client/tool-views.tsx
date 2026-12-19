@@ -55,7 +55,7 @@ export function StatusCard({ data }: { data: StatusPayload }): React.JSX.Element
       </div>
       <div style={MUTED}>
         第 {fieldText(data.round)} 轮 / 上限 {fieldText(budget.max_rounds)} 轮 · 发言量粗估{' '}
-        {fieldText(budget.used_tokens)}/{fieldText(budget.max_tokens)} token
+        {fieldText(budget.used_tokens)}/{fieldText(budget.max_tokens)} 文本估算
       </div>
       <div>
         专家（{nodes.length}）：{nodes.length === 0 ? ' 无' : ''}

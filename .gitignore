@@ -9,3 +9,5 @@ lib/
 # 它是纯缓存，绝不入库。
 .pnpm-store2/
 *.tgz
+# 本机 node_modules 残留（已被 git rm --cached 取消跟踪，永远不再入库）
+nm-trash-b/

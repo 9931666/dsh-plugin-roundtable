@@ -66,6 +66,8 @@ export type RoundTableKey =
   | 'panelRefresh'
   | 'panelEmpty'
   | 'panelHint'
+  | 'collapseSidebar'
+  | 'expandSidebar'
   | 'panelStatusActive'
   | 'panelStatusEnded'
   | 'panelStatusMuted'
@@ -275,8 +277,8 @@ export const zh: Record<RoundTableKey, string> = {
   modeEgalitarian: '多模型平等',
   modeRedteam: '针锋相对',
   round: '轮',
-  roundsBudget: '轮数',
-  tokensBudget: 'Token',
+  roundsBudget: '回合数',
+  tokensBudget: '文本估算',
   pendingDecision: '待人类决策',
   pendingDecisionOptions: '选项',
   ledgerTag: '决策账本',
@@ -330,6 +332,8 @@ export const zh: Record<RoundTableKey, string> = {
   panelRefresh: '刷新',
   panelEmpty: '暂无会议',
   panelHint: '只读面板：点击左侧会议切换右侧视图。要开会请回到对话里进行。',
+  collapseSidebar: '收起会议列表',
+  expandSidebar: '展开会议列表',
   panelListTitle: '会议列表',
   panelCountAria: '{n} 场会议',
   panelStatusActive: '进行中',
@@ -364,8 +368,8 @@ export const zh: Record<RoundTableKey, string> = {
   settingsDefaultMode: '默认协作模式',
   settingsDefaultModeHint: '主持人统筹：一切经由主持人转达；多模型平等：专家互相直达辩论，超预算自动闭麦（选择它会弹出安全限制）。',
   settingsEgalitarianWarning: '已选择「多模型平等」：专家互相直达、无主持人中转，请务必设置足够的轮数/Token 上限，超限将自动闭麦。',
-  settingsMaxRounds: '默认最大轮数',
-  settingsMaxTokens: '默认 Token 预算',
+  settingsMaxRounds: '默认最大回合数',
+  settingsMaxTokens: '默认发言文本估算额度',
   settingsSave: '保存',
   settingsSaved: '已保存',
   settingsLoadFailed: '读取设置失败',
@@ -533,8 +537,8 @@ export const en: Record<RoundTableKey, string> = {
   modeEgalitarian: 'Egalitarian',
   modeRedteam: 'Adversarial review',
   round: 'Round',
-  roundsBudget: 'Rounds',
-  tokensBudget: 'Tokens',
+  roundsBudget: 'Turns',
+  tokensBudget: 'Text estimate',
   pendingDecision: 'Awaiting human decision',
   pendingDecisionOptions: 'Options',
   ledgerTag: 'Decision ledger',
@@ -588,6 +592,8 @@ export const en: Record<RoundTableKey, string> = {
   panelRefresh: 'Refresh',
   panelEmpty: 'No meetings yet',
   panelHint: 'Read-only panel: click a meeting on the left to switch the right-hand view. To start a meeting, go back to the conversation.',
+  collapseSidebar: 'Collapse meeting list',
+  expandSidebar: 'Expand meeting list',
   panelListTitle: 'Meetings',
   panelCountAria: '{n} meetings',
   panelStatusActive: 'Active',
@@ -622,8 +628,8 @@ export const en: Record<RoundTableKey, string> = {
   settingsDefaultMode: 'Default collaboration mode',
   settingsDefaultModeHint: 'Orchestrated: the captain relays everything. Egalitarian: experts debate each other directly and the budget mutes the meeting when exceeded (a warning asks for safety limits).',
   settingsEgalitarianWarning: 'Egalitarian selected: experts talk to each other directly with no captain relay — set generous round/token caps; exceeding them mutes the meeting.',
-  settingsMaxRounds: 'Default max rounds',
-  settingsMaxTokens: 'Default token budget',
+  settingsMaxRounds: 'Default max turns',
+  settingsMaxTokens: 'Default spoken-text token quota',
   settingsSave: 'Save',
   settingsSaved: 'Saved',
   settingsLoadFailed: 'Failed to load preferences',

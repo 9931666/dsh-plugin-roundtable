@@ -95,12 +95,13 @@ export function answerCoversClaim(
   option: string | undefined,
   claim: MeetingClaim,
   claimIdsOfCard: readonly string[],
+  allowSingleClaimShortcut = true,
 ): boolean {
   const text = `${answer} ${option ?? ''}`
   if (text.includes(claim.id)) return true
   const head = Array.from(bareChars(claim.text)).slice(0, COVER_PREFIX_CHARS).join('')
   if (head !== '' && bareChars(text).includes(head)) return true
-  return claimIdsOfCard.length === 1 && claimIdsOfCard[0] === claim.id
+  return allowSingleClaimShortcut && claimIdsOfCard.length === 1 && claimIdsOfCard[0] === claim.id
 }
 
 /** 判决的最终形态（写入 claims.jsonl 的那部分）。 */
@@ -122,24 +123,50 @@ export function settleDecisionCard(input: {
   answer: string
   chosen: string
   customAnswer?: string
+  /** 多选卡单独勾选的选项文本；用于逐条主张分别判断，不得合并成一句再猜。 */
+  selected?: readonly string[]
   claims: readonly MeetingClaim[]
   claimIds: readonly string[]
 }): Adjudication[] {
   const { answer, chosen, customAnswer, claims, claimIds } = input
   const option = customAnswer !== undefined && customAnswer !== '' ? customAnswer : chosen
-  const guess = guessVerdict(`${chosen} ${customAnswer ?? ''}`)
+  // 多选答案是一个数组，可能同时包含 "采纳 A" 与 "驳回 B"。此前把整段
+  // 拼成一个字符串再猜，否定词会吞掉所有主张。现在优先逐选项判定：只有明确
+  // 指向当前主张的那个选项，才能决定它的去向。
+  const choices = (input.selected ?? []).map((item) => item.trim()).filter((item) => item !== '')
   const out: Adjudication[] = []
   for (const claim of claims) {
     if (claim.status !== 'open') continue
     if (!claimIds.includes(claim.id)) continue
-    if (!answerCoversClaim(answer, option, claim, claimIds)) continue
+    let verdictText: string | undefined
+    let matchedOption: string | undefined
+    if (choices.length > 0) {
+      // 逐条匹配“哪一个被勾选的选项在说这条主张”。多选逐项匹配禁用单选
+      // 整卡命中特例，否则一个无指向的选项会被当成所有主张都覆盖。
+      const hits: { choice: string; guess: VerdictGuess }[] = []
+      for (const choice of choices) {
+        if (!answerCoversClaim(choice, undefined, claim, claimIds, false)) continue
+        const guess = guessVerdict(choice)
+        if (guess === undefined) continue
+        hits.push({ choice, guess })
+      }
+      // 同一主张被勾选了两个不同去向，或两个选项给出不同判断 —— 有歧义，
+      // 宁可留 open 等主持人重问，也不取第一个猜。
+      if (hits.length !== 1) continue
+      verdictText = hits[0]!.choice
+      matchedOption = hits[0]!.choice
+    } else {
+      if (!answerCoversClaim(answer, option, claim, claimIds)) continue
+      verdictText = `${chosen} ${customAnswer ?? ''}`
+    }
+    const guess = guessVerdict(verdictText)
     if (guess === undefined) continue
     out.push({
       claimId: claim.id,
       status: guess.status,
       // 用户拍了板 —— 这条永远是 user，不是 captain。账本要能回答"谁定的"。
       adjudgedBy: 'user',
-      reason: `${guess.matched}：${answer}`.slice(0, 200),
+      reason: `${guess.matched}：${matchedOption ?? answer}`.slice(0, 200),
     })
   }
   return out

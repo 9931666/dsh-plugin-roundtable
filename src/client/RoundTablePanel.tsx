@@ -22,6 +22,7 @@ import type { RpcCaller, WireMeeting } from './wire.ts'
 import { fetchMeetings } from './wire.ts'
 import { RoundTableView, sourcePrefix } from './RoundTableView.tsx'
 import { InlineIcon } from './icons.tsx'
+import { MeetingDeleteButton } from './MeetingDeleteButton.tsx'
 import styles from './RoundTablePanel.module.css'
 
 export interface RoundTablePanelInjected {
@@ -70,6 +71,9 @@ export function RoundTablePanel(props: RoundTablePanelProps): React.JSX.Element 
   const [meetings, setMeetings] = useState<WireMeeting[]>([])
   const [scope, setScope] = useState<string>(ALL_WORKSPACES)
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  /** 左栏会议列表是否展开；只是当前页布局状态，刷新后默认展开，不动数据。 */
+  const [leftOpen, setLeftOpen] = useState(true)
+  const [deleteError, setDeleteError] = useState('')
   const [failed, setFailed] = useState(false)
   const listLabelId = useId()
   // 每次本地删除提交后 +1；在途 poll 先拿到的旧快照若带着已删会议，回来时作废。
@@ -177,40 +181,37 @@ export function RoundTablePanel(props: RoundTablePanelProps): React.JSX.Element 
     setMeetings((previous) => previous.filter((meeting) => meeting.id !== meetingId))
   }, [])
 
+  const handleDeleted = useCallback((meetingId: string): void => {
+    handleMeetingDeleted(meetingId)
+    setDeleteError('')
+  }, [handleMeetingDeleted])
+
   return (
-    <div className={styles.root}>
-      <div className={styles.header}>
-        <div className={styles.heading}>
-          <span className={styles.mark} aria-hidden="true"><InlineIcon name="roundtable" size={18} /></span>
-          <div className={styles.headingText}>
-            <span className={styles.title}>{t('sidebarEntry')}</span>
-            <span className={styles.subtitle}>{t('panelHint')}</span>
-          </div>
-        </div>
-        <div className={styles.controls}>
-          <span className={styles.scopeWrap}>
-            <InlineIcon name="folder" size={14} />
-            <select
-              className={styles.scope}
-              value={scope}
-              aria-label={t('panelAllWorkspaces')}
-              onChange={(event) => setScope(event.target.value)}
+    <div className={styles.root} data-left-open={leftOpen ? 'true' : 'false'}>
+      {/* 左栏：展开时是「收起按钮 + 标题块 + 会议清单」一整块；收起时整块不渲染，
+          不留窄竖条和分隔线 —— 展开入口是主区左上角的圆桌 logo。 */}
+      {leftOpen ? (
+        <div className={styles.leftColumn}>
+          <div className={styles.leftHeader}>
+            <button
+              type="button"
+              className={styles.panelToggle}
+              aria-expanded="true"
+              aria-controls="roundtable-meeting-list"
+              aria-label={t('collapseSidebar')}
+              title={t('collapseSidebar')}
+              onClick={() => setLeftOpen(false)}
             >
-              <option value={ALL_WORKSPACES}>{t('panelAllWorkspaces')}</option>
-              {workspaces.map((workspace) => (
-                <option key={workspace} value={workspace}>{workspace}</option>
-              ))}
-            </select>
-          </span>
-          <button type="button" className={styles.refresh} onClick={() => { void load() }}>
-            <InlineIcon name="refresh" size={14} />
-            {t('panelRefresh')}
-          </button>
-          {failed ? <span className={styles.failed} role="status">{t('fetchFailed')}</span> : null}
-        </div>
-      </div>
-      <div className={styles.body}>
-        <nav className={styles.list} aria-labelledby={listLabelId}>
+              <InlineIcon name="panelLeft" size={17} />
+            </button>
+            <div className={styles.heading}>
+              <span className={styles.mark} aria-hidden="true"><InlineIcon name="roundtable" size={18} /></span>
+              <div className={styles.headingText}>
+                <span className={styles.title}>{t('sidebarEntry')}</span>
+              </div>
+            </div>
+          </div>
+          <nav className={styles.list} id="roundtable-meeting-list" aria-labelledby={listLabelId}>
           <div className={styles.listHead}>
             <span id={listLabelId} className={styles.listTitle}>{t('panelListTitle')}</span>
             <span className={styles.listCount} aria-label={t('panelCountAria').replace('{n}', String(visible.length))}>
@@ -260,8 +261,15 @@ export function RoundTablePanel(props: RoundTablePanelProps): React.JSX.Element 
               )
             })
           )}
-        </nav>
-        <div className={styles.detail}>
+          </nav>
+        </div>
+      ) : null}
+      <div className={styles.detail}>
+          {failed || deleteError !== '' ? (
+            <div className={styles.detailError} role="status">
+              {deleteError !== '' ? deleteError : t('fetchFailed')}
+            </div>
+          ) : null}
           {selected === undefined ? null : (
             // key 让每次切换都重新挂载拓扑视图；受控的 controlledMeetingId
             // 保证首帧就选中这一场（而不是列表里的第一场）。
@@ -273,13 +281,57 @@ export function RoundTablePanel(props: RoundTablePanelProps): React.JSX.Element 
                 t={t}
                 controlledMeetingId={selected.id}
                 onMeetingDeleted={handleMeetingDeleted}
+                leading={leftOpen ? undefined : (
+                  <button
+                    type="button"
+                    className={styles.reopenMark}
+                    aria-expanded="false"
+                    aria-controls="roundtable-meeting-list"
+                    aria-label={t('expandSidebar')}
+                    title={t('expandSidebar')}
+                    onClick={() => setLeftOpen(true)}
+                  >
+                    <InlineIcon name="roundtable" size={18} />
+                  </button>
+                )}
+                trailing={(
+                  <div className={styles.controls}>
+                    <span className={styles.scopeWrap}>
+                      <InlineIcon name="folder" size={14} />
+                      <select
+                        className={styles.scope}
+                        value={scope}
+                        aria-label={t('panelAllWorkspaces')}
+                        onChange={(event) => setScope(event.target.value)}
+                      >
+                        <option value={ALL_WORKSPACES}>{t('panelAllWorkspaces')}</option>
+                        {workspaces.map((workspace) => (
+                          <option key={workspace} value={workspace}>{workspace}</option>
+                        ))}
+                      </select>
+                    </span>
+                    <button type="button" className={styles.refresh} onClick={() => { void load() }}>
+                      <InlineIcon name="refresh" size={14} />
+                      {t('panelRefresh')}
+                    </button>
+                    <MeetingDeleteButton
+                      rpc={rpc}
+                      t={t}
+                      meetingId={selected.id}
+                      meetingName={selected.name}
+                      workspace={selected.workspace}
+                      className={`${styles.refresh} ${styles.destructive}`}
+                      onDeleted={() => handleDeleted(selected.id)}
+                      onError={setDeleteError}
+                    />
+                  </div>
+                )}
                 // 面板已经在轮询同一份全量快照：下传给它，视图**不再自己拉**
                 // （M3：早先是 2s + 1s 两份跨工作区全量，重复且浪费）。
                 providedMeetings={meetings}
               />
             </div>
           )}
-        </div>
       </div>
     </div>
   )

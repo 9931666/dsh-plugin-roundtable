@@ -5,7 +5,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.18-blue" alt="v1.0.0-rc.18">
+<img src="https://img.shields.io/badge/version-v1.0.0--rc.19-blue" alt="v1.0.0-rc.19">
   <img src="https://img.shields.io/badge/host-0.3.0--rc.4-202724" alt="Harness 0.3.0-rc.4">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -54,7 +54,7 @@
 ### Cost and state
 | Capability | Description |
 | --- | --- |
-| **Budget circuit breaker** | Dual budget (rounds and tokens); exceeding it mutes the meeting automatically, and you can top it up or summarize and finish. ⚠️ **The token figure is a rough estimate of "spoken text"** (≈0.6 token per CJK character) and **excludes** system prompt, expert personas, history, and tool-call overhead — **it is not the bill**. Treat it as "how much was said", not a cost table. |
+| **Activity-turn + text-estimate circuit breaker** | Two quotas: **activity turns** (every recorded speech, direct message or proxy-thinking entry counts as 1 — expert-to-expert chatter cannot bypass the cap) and a **spoken-text token estimate** (≈0.6 token per CJK character). Exceeding either mutes the meeting; the captain can top up or export and finish. ⚠️ The token number **excludes** system prompt, expert personas, history, and tool-call overhead — **it is not the bill**; use provider limits for hard cost control. |
 | **Answer limits** | Per-round expert output cap (model `max_tokens`) plus a maximum number of opinions per round; expert prompts also embed brevity rules (answer only what is relevant / no hypotheticals / no unrelated examples / no rhetoric). |
 | **Anonymous feedback loop** | After a meeting ends, a one-key usefulness question plus an optional "what was the worst friction" note (E1); aggregated anonymously into a workspace-level `feedback.jsonl` (E3: only mode/model/rounds/tokens/timestamp plus what the user typed; never the conversation). View / clear / turn off in Settings (E4). |
 | **Knowledge-base digest cache** | Each KB file the captain reads is recorded as a digest keyed by `path + size + mtimeMs` (`kb-digest.json`); `roundtable_status` marks `[HIT]` / `[STALE]`, so a hit is not read again — eliminating the double cost of "captain reads it, then every expert reads it". The cache itself costs no tokens and evicts the oldest entry beyond 50. |
@@ -131,7 +131,7 @@
 > [!NOTE]
 > Requires [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (**0.3.0-rc.4+**) to be installed.
 >
-> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.18`, host baseline `0.3.0-rc.4`.
+> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.19`, host baseline `0.3.0-rc.4`.
 > The last **breaking** host changes:
 > - `0.2.0-rc.2`: `settings` was refactored into `SettingsForms` (plugins can no longer register their own config namespace → preferences became self-managed; `MessageSourceMap` dropped the catch-all `plugin` kind → this plugin declares its own `roundtable` kind).
 > - `0.2.1`: the subagent contract `startContinuable` became `startActivation` (persona folded into the first prompt).
@@ -192,6 +192,7 @@ Or start a red-team review:
 
 ## Using the UI
 
+- **Only the left meeting list collapses**: the global panel has two columns — the left rail holds the collapse button plus the RoundTable title block above the meeting list; the main area has a **single title row** carrying the meeting name, mode/status badges and round count together with the workspace filter, refresh and delete-meeting buttons on the right (the name ellipsizes first; the buttons never wrap); the topology canvas and the always-present info rail sit below. Spacing follows one 16px scale. The toggle uses DSH's split-panel sidebar glyph and exposes `aria-expanded` / `aria-controls` and a visible focus ring. When collapsed the **whole left rail is not rendered (no narrow strip or divider)**; a **RoundTable logo leads the title row as the reopen button** (`aria-controls="roundtable-meeting-list"`). This is per-page layout state only (no settings write, no data/selection change). **The right info rail is where users read most material and stays permanent — no collapse toggle** (individual panels can still be hidden from Settings). The right **Experts** card lists name + status only; full roles live in the expandable **Roles** card to avoid duplicate truncated text, and meeting names in the left list can use two lines.
 - **Chat**: just trigger it in natural language (e.g. "start a round-table meeting about X", "have a few experts debate Y", "use RoundTable to decide Z"). **This plugin does not provide a `/roundtable` slash command** — the V1 spec listed it, but it was never implemented, this version explicitly does not do it, and it is no longer promised.
 - **"RoundTable" tab**: switch at the top of the session view for a live topology, budget progress, and the gateway digest; drag edges, right-click to change direction.
 - **Settings page**: Settings → RoundTable to configure the default collaboration mode, default budget, expert answer limits, skill delivery, right-panel visibility, and **your own role presets**.
@@ -243,7 +244,7 @@ Runtime preferences (default mode and budget, expert answer limits) are edited u
 | `roundtable_add_node` / `remove_node` | Add/remove expert nodes (resumable subagent + charter persona); `add_node` optionally takes `reasoning_effort` (values defined by the model's capabilities; omitted = inherit the captain) and `prompt` (expert addendum: narrows expertise only, never the charter red lines) |
 | `roundtable_connect` / `disconnect` | Create/remove edges (one-way / bidirectional) |
 | `roundtable_speak` | Writes an utterance into the meeting record (optionally addressed; unaddressed goes to the gateway) |
-| `roundtable_send_message` | Direct message (experts debate each other in egalitarian mode) |
+| `roundtable_send_message` | Direct message. Captain↔expert and expert→aggregator are system channels. In **egalitarian** mode an expert can message another expert **only if a matching edge exists** (forward = from→to only; bidirectional = both ways). Orchestrated/redteam keep expert-to-expert traffic off. |
 | `roundtable_summarize` | Pulls the structured aggregation-gateway digest |
 | `roundtable_request_decision` | Pauses the meeting and requests a human decision |
 | `roundtable_status` | Full meeting view (node activity, edges, budget, pending decisions, pending user actions, **KB cache hit/stale**) |
@@ -254,7 +255,7 @@ Runtime preferences (default mode and budget, expert answer limits) are edited u
 | `roundtable_collect_review` | Collects red-team utterances into viewpoints (LLM split with evidence grading, local fallback) and opens the review modal |
 | `roundtable_finish_review` | Closes the current review pass (→ done) with a revision note; the closed-loop re-review continues from here |
 | `roundtable_export_review` | Exports the full review record (passes / viewpoints / adjudications / reject reasons / revision notes) as a Markdown deliverable |
-| `roundtable_export_meeting` | Exports the **whole meeting** (metadata header / topic / experts / decisions / round-by-round utterances / review / user adjustments) as Markdown and writes `<meetingDir>/export.md` (pass `save: false` to only get the text) |
+| `roundtable_export_meeting` | `format="brief"` (default) renders the one-page **decision brief** (adopted decisions with decider/reason, open/rejected/parked claims, human decisions, dissent, next actions, reading caveats) to `<meetingDir>/export-brief.md`. `format="full"` keeps the complete archive at `export.md` (metadata, decisions, every utterance, review, user adjustments). `save: false` returns text only. |
 | `roundtable_kb_digest` | Records a digest of a knowledge-base file (the plugin `stat`s `size`/`mtime` itself as the invalidation key); the next `roundtable_status` shows `[HIT]` so it can be reused instead of re-read |
 | `roundtable_close` | Ends the meeting (the record is kept) |
 

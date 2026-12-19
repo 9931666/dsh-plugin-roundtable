@@ -618,6 +618,11 @@ export async function adjudicateClaim(
     const report = await readClaims(stateRoot, meetingId)
     const target = report.claims.find((claim) => claim.id === claimId)
     if (target === undefined) return undefined
+    // 账本只前进：已经裁决过的主张不能被再次覆盖（包括旧客户端重复提交）。
+    // 这条不变量必须由持久化层统一执行，不能只靠调用方/提示词自觉。
+    if (target.status !== 'open') {
+      throw new Error(`claim "${claimId}" is already settled (${target.status}) — the ledger only moves forward`)
+    }
     target.status = verdict.status
     target.adjudgedBy = verdict.adjudgedBy
     target.adjudgedAt = now

@@ -86,12 +86,17 @@ const cssModulesPlugin = {
       `const css = ${JSON.stringify(cssText)};`,
       `const classMap = ${JSON.stringify(classMap)};`,
       `const tagId = ${JSON.stringify(tagId)};`,
-      'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-      '  const tag = document.createElement(\'style\');',
+      // 总是用本次构建的 CSS 替换同名 style：插件热重载/页面未刷新时会重新
+      // 执行 factory，若旧代码只在 style 不存在时注入，就会留下旧 CSS 配新 JSX
+      // （曾导致全局面板三列网格失效、控件全部掉到左栏下方）。重复注册同一
+      // 文件仍只有一个 <style>，不会叠加。
+      'if (typeof document !== \'undefined\') {',
+      '  const existing = document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\');',
+      '  const tag = existing ?? document.createElement(\'style\');',
       `  tag.dataset.plugin = ${JSON.stringify(ID)};`,
       '  tag.dataset.pluginCss = tagId;',
-      '  tag.textContent = css;',
-      '  document.head.appendChild(tag);',
+      '  if (tag.textContent !== css) tag.textContent = css;',
+      '  if (existing === null) document.head.appendChild(tag);',
       '}',
       'export default classMap;',
     ].join('\n')

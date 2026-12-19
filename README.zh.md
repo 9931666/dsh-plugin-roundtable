@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness 插件">
-  <img src="https://img.shields.io/badge/version-v1.0.0--rc.18-blue" alt="v1.0.0-rc.18">
+<img src="https://img.shields.io/badge/version-v1.0.0--rc.19-blue" alt="v1.0.0-rc.19">
   <img src="https://img.shields.io/badge/host-0.3.0--rc.4-202724" alt="Harness 0.3.0-rc.4">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -70,7 +70,7 @@
 ### 成本与状态
 | 能力 | 说明 |
 | --- | --- |
-| **预算熔断** | 轮数与 Token 双预算，超限自动「闭麦」，可补预算继续或汇总收场。⚠️ **Token 数是「发言文本量」的粗估**（中文约 0.6 token/字），**不含** system prompt、专家 persona、历史上下文与工具调用开销，**不等于真实账单**——把它当"说了多少"的刻度，而不是成本表。 |
+| **活动回合 + 文本估算熔断** | 两者都改为诚实口径：**活动回合**——每条写入转录的发言、定向消息或代理思考计 1 条，专家互发也无法绕过上限；**发言文本 token 估算**（中文约 0.6 token/字）。任一超限自动闭麦，可补额度继续或导出收场。⚠️ 文本估算**不含** system prompt、专家 persona、历史上下文与工具调用开销，**不等于真实账单**；硬成本控制请用模型路由限额。 |
 | **回答限制** | 专家每轮输出上限（模型 `max_tokens`）+ 每轮最多意见数；专家 prompt 内置简洁约束（只答相关 / 不用假设 / 不举无关例子 / 无修辞）。 |
 | **匿名反馈回路** | 会议结束后 1 键有用度询问 + 可选一句"最卡的点"（E1）；匿名聚合到工作区级 `feedback.jsonl`（E3，只记模式/模型/轮数/Token/时间戳 + 用户主动填写内容，绝不记对话），设置页可查看/一键清空/关闭（E4）。 |
 | **知识库摘要缓存** | 主持人读过的 KB 文件按 `path + size + mtimeMs` 记下要点摘要（`kb-digest.json`）；`roundtable_status` 直接标 `[HIT]` / `[STALE]`，命中的不必重读——省掉"主持人读一遍 + 专家读一遍"的双倍 token。缓存本身不耗模型 token，超 50 条按最旧淘汰。 |
@@ -133,6 +133,8 @@
 | **区块图标** | 设置页各分组标题前加 16×16 内联 SVG 图标（零依赖、随主题变色）。 |
 
 ### 界面操作
+
+- **左侧会议列表可收起**：全局面板左右两列：左栏是「收起按钮 + 圆桌会议标题块」+ 下方会议清单；主区**单标题行**同时承载会议名/模式与状态徽章/轮次，以及右侧的「工作区筛选 / 刷新 / 删除会议」（窄屏时会议名省略，按钮不换行）；下方是拓扑画布与常驻的资料栏。整体统一 16px 间距刻度。收起按钮是与 DSH 侧栏同款的分栏方框图标，带 `aria-expanded` / `aria-controls` 与可见焦点环。收起后**左栏整块不再渲染、不留窄竖条或分割线**，只在标题行最前面把**圆桌 logo 当展开按钮**（与会议名同一行）；点击即展开左栏。收起只是当前页布局状态（不写设置、不改会议数据、不丢选中）。**右侧资料栏是看资料的主区域，保持常驻、不提供收起开关**（仍可用设置页的面板显示开关逐块隐藏）。右侧「专家」卡只列专家与状态（角色全文在可展开的「分工」里，避免重复），左栏会议名可显示两行。
 | 能力 | 说明 |
 | --- | --- |
 | **专家管理界面** | 右栏「＋」直接加/删专家、从模型下拉选厂商；改动记入 `user-actions.jsonl`，主持人下一轮自动执行，UI 与主持人认知同步。 |
@@ -147,7 +149,7 @@
 > [!NOTE]
 > 需要已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（**0.3.0-rc.4+**）。
 >
-> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.18`、宿主基线 `0.3.0-rc.4`。
+> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.19`、宿主基线 `0.3.0-rc.4`。
 > 上一个**破坏兼容**的宿主变更：
 > - `0.2.0-rc.2`：`settings` 重构为 `SettingsForms`，插件不再能注册自己的配置命名空间 → 偏好改为自管；`MessageSourceMap` 移除 catch-all 的 `plugin` kind → 本插件自声明 `roundtable` kind。
 > - `0.2.1`：子代理契约从 `startContinuable` 换成 `startActivation`。
@@ -258,11 +260,11 @@ git pull && pnpm build
 | `roundtable_add_node` / `remove_node` | 增删专家节点（可续聊子代理 + 总纲 persona）；`add_node` 可选 `reasoning_effort`（取值由模型能力定义，不传即继承主持人）与 `prompt`（专家补充定位：只放宽专长，不放宽总纲红线） |
 | `roundtable_connect` / `disconnect` | 建/删连线（单向 / 双向） |
 | `roundtable_speak` | 发言写入会议记录（可定向，不填交网关） |
-| `roundtable_send_message` | 直达消息（平等模式专家互辩） |
+| `roundtable_send_message` | 直达消息。主持人↔专家、专家→汇总网关始终可用；平等模式下专家之间只有存在匹配的边才能发送（forward 单向 / bidirectional 双向）。统筹与红队模式仍由主持人中转 |
 | `roundtable_summarize` | 拉取汇聚网关结构化摘要 |
 | `roundtable_request_decision` | 暂停会议、请求人类决策（可选 `claim_ids`：用户拍板后**自动结算**对应主张并记为「用户裁决」；读不懂/没回应的保持未裁决） |
 | `roundtable_claim` | **决策账本**：登记一条主张（proposal / risk / question）。主持人或专家均可用（参与者校验）；`needs_decision=true` 让专家请求人拍板，主持人下一轮冒泡成决策卡。按内容幂等 |
-| `roundtable_adjudicate` | 给一条主张记裁决（accepted / rejected / parked）。**理由必填**；`adjudged_by` 默认 `captain`，`user` 只在你确实表过态时用 |
+| `roundtable_adjudicate` | **仅主持人**记录主持人自己的裁决（accepted / rejected / parked），**理由必填**。不再提供 `adjudged_by` 参数——专家不能调用；“用户裁决”只能由真实决策卡回答结算写入。已裁决主张不可覆盖 |
 | `roundtable_status` | 会议全景（节点活动、连线、预算、待决策、待办行为记录、**知识库缓存命中/失效**、**决策账本与未裁决主张**、**专家上下文压力**） |
 | `roundtable_actions_clear` | 清空用户的待办行为记录（UI 改专家后主持人执行完清空）；返回 `{cleared, malformed}`，`malformed > 0` 表示有操作因坏行丢失、必须告知用户 |
 | `roundtable_set_budget` | 调整预算 / 闭麦恢复 |
@@ -271,7 +273,7 @@ git pull && pnpm build
 | `roundtable_collect_review` | 收集红队专家发言为观点（LLM 拆分含证据分级，失败本地兜底），打开评审弹窗 |
 | `roundtable_finish_review` | 结束本轮评审（→ done），附修订说明；闭环复审由此进入下一轮 |
 | `roundtable_export_review` | 导出完整评审记录（多轮/观点/表态/驳回理由/修订对照）为 Markdown 交付物 |
-| `roundtable_export_meeting` | 导出**整场会议**（元数据头/议题/专家/决策/**决策账本**/逐轮发言/评审/用户调整）为 Markdown，并写入 `<meetingDir>/export.md`（传 `save: false` 只取文本）。账本章节里**未裁决的主张排在第一行** |
+| `roundtable_export_meeting` | `format="brief"`（默认）导出**一页式决策收口报告**（已采纳决定 + 依据 + 裁决者、未决/驳回/搁置、人类决策卡、评审异议、下一步行动、阅读边界）到 `<meetingDir>/export-brief.md`。`format="full"` 导出**整场会议档案**到 `export.md`（元数据、逐轮发言、评审、用户调整）；`save: false` 只取文本。 |
 | `roundtable_kb_digest` | 记下某个知识库文件的要点摘要（插件自己 `stat` 出 `size`/`mtime` 作失效键）；下次 `roundtable_status` 显示 `[HIT]` 即可复用而不重读 |
 | `roundtable_close` | 结束会议（记录保留） |
 

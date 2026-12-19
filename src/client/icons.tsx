@@ -10,7 +10,7 @@
 import type * as React from 'react'
 
 /** 圆桌设置页用到的图标名。新增图标必须同时加进 {@link SHAPES}。 */
-export type IconName = 'panel' | 'skill' | 'role' | 'squad' | 'gauge' | 'message' | 'entry' | 'roundtable' | 'refresh' | 'folder' | 'trash'
+export type IconName = 'panel' | 'panelLeft' | 'skill' | 'role' | 'squad' | 'gauge' | 'message' | 'entry' | 'roundtable' | 'refresh' | 'folder' | 'trash'
 
 const SHAPES: Record<IconName, React.JSX.Element> = {
   // 右栏面板：带分隔的窗口。
@@ -18,6 +18,14 @@ const SHAPES: Record<IconName, React.JSX.Element> = {
     <>
       <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="2" />
       <path d="M6.2 3.2v9.6" />
+    </>
+  ),
+  // 收起左侧栏：与 DSH 侧栏开关同语言的分栏方框（左栏内收，右栏保留）。
+  panelLeft: (
+    <>
+      <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="2" />
+      <path d="M6.2 3.2v9.6" />
+      <path d="M4.3 6.4v3.2" />
     </>
   ),
   // skill：闪电。
