@@ -76,16 +76,18 @@ export function markMuted(meeting: Meeting): boolean {
   return true
 }
 
-/** Estimate the token cost of a text (coarse: ~0.6 tokens per CJK char, ~0.3 per latin). */
+/** Tokenizer-agnostic unit estimate for the spoken-text quota; never a bill. */
+export const TOKEN_ESTIMATE_LABEL = '≈0.6 per CJK character, ≈0.3 per other non-whitespace character'
+
 export function estimateTokens(text: string): number {
-  let cjk = 0
-  let other = 0
+  let nonAscii = 0
+  let ascii = 0
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0
-    if (code >= 0x2e80) cjk += 1
-    else if (char.trim() !== '') other += 1
+    if (code >= 0x2e80) nonAscii += 1
+    else if (char.trim() !== '') ascii += 1
   }
-  return Math.ceil(cjk * 0.6 + other * 0.3)
+  return Math.ceil(nonAscii * 0.6 + ascii * 0.3)
 }
 
 /** Advance the meeting round and return the new round number. */

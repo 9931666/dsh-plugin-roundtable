@@ -33,6 +33,7 @@ export interface SplitLlmLike {
   stream(options: {
     provider: string
     model: string
+    sessionId?: string
     messages: { id: string; role: 'user'; content: { type: 'text'; text: string }[]; source: { kind: 'user' } }[]
     system?: string
     tools?: { name: string; description: string; parameters: Record<string, unknown> }[]
@@ -88,6 +89,8 @@ async function callSplitLlm(
   config: ReviewSplitConfig,
   system: string,
   userText: string,
+  sessionId?: string,
+  onUsage?: (usage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }) => void,
 ): Promise<string | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), SPLIT_TIMEOUT_MS)
@@ -97,6 +100,7 @@ async function callSplitLlm(
     const stream = llm.stream({
       provider: config.provider,
       model: config.model,
+      ...(sessionId === undefined ? {} : { sessionId }),
       messages: [{
         id: randomUUID(),
         role: 'user',
@@ -108,6 +112,7 @@ async function callSplitLlm(
       temperature: 0,
       maxTokens: 1024,
       signal: controller.signal,
+      sessionId: sessionId ?? 'roundtable-split:unbound',
     })
     for await (const chunk of stream) {
       const raw = chunk as {
@@ -132,6 +137,15 @@ async function callSplitLlm(
       } else if (raw.type === 'text-delta' && typeof raw.text === 'string') {
         // dsh-llm 文本流式块：模型未走工具调用、直接输出 JSON 文本时的兜底收集。
         deltas.push(raw.text)
+      } else if (raw.type === 'usage') {
+        const usage = (chunk as { usage?: Record<string, unknown> }).usage
+        if (usage && typeof usage.inputTokens === 'number' && typeof usage.outputTokens === 'number') {
+          onUsage?.({
+            inputTokens: usage.inputTokens, outputTokens: usage.outputTokens,
+            ...(typeof usage.cacheReadTokens === 'number' ? { cacheReadTokens: usage.cacheReadTokens } : {}),
+            ...(typeof usage.cacheWriteTokens === 'number' ? { cacheWriteTokens: usage.cacheWriteTokens } : {}),
+          })
+        }
       }
     }
     // 有组装完成的整块就优先用它；只有在完全没有 block-end 时才退回拼接分片。
@@ -193,11 +207,13 @@ export async function splitUtterance(
   config: ReviewSplitConfig,
   nodeKey: string,
   content: string,
+  sessionId?: string,
+  onUsage?: (usage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }) => void,
 ): Promise<SplitLine[] | null> {
   const trimmed = content.replace(/\s+/g, ' ').trim()
   if (trimmed === '') return null
   const system = '你是 RoundTable「针锋相对」评审的观点拆分器。把下面一条红队专家发言拆成 1~3 条独立观点，每条观点只包含一个缺陷，不得发明原文没有的内容。对每条观点给出证据分级（C1）：代码/bug 类缺陷的 evidence.kind=repro 并写可复现步骤（1. 2. 3.）；设计类缺陷的 evidence.kind=argument 并写论证链——禁止为设计类缺陷编造"运行某命令即可复现"这类伪复现步骤。无法从原文提取证据时省略 evidence 字段。必须调用 split_redteam_viewpoint 工具返回结构化结果。'
-  const raw = await callSplitLlm(llm, config, system, `专家 ${nodeKey} 的发言：\n${trimmed}`)
+  const raw = await callSplitLlm(llm, config, system, `专家 ${nodeKey} 的发言：\n${trimmed}`, sessionId, onUsage)
   if (raw !== null) {
     let parsed: unknown
     try {

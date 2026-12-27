@@ -140,6 +140,19 @@
 }
 
 /* 首个徽标是协作模式：给它一点强调色，与状态/轮次区分开。 */
+.strategySelect {
+  flex: none;
+  max-width: 156px;
+  min-height: 26px;
+  border: 1px solid var(--rt-hairline);
+  border-radius: 7px;
+  padding: 2px 7px;
+  background: var(--rt-surface);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
 .modeBadge {
   color: var(--rt-accent);
   border-color: color-mix(in srgb, var(--rt-accent) 32%, transparent);
@@ -2272,3 +2285,19 @@
 .feedbackSkip:hover {
   color: var(--dsw-alias-label-primary);
 }
+
+.strategySelect {
+  min-width: 0;
+  max-width: 180px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--rt-hairline);
+  border-radius: 6px;
+  background: var(--rt-surface);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.strategySelect:focus-visible { outline: 2px solid var(--rt-accent); outline-offset: 2px; }
+.strategySelect:disabled { opacity: .55; cursor: not-allowed; }

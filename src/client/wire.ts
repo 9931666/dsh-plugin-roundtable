@@ -205,6 +205,7 @@ export interface WireMeeting {
   name: string
   goal: string
   mode: string
+  strategy?: string
   status: string
   round: number
   workspace: string
@@ -285,6 +286,7 @@ export interface WireRoleSquad {
 
 export interface RoundTablePrefs {
   defaultMode: 'orchestrated' | 'egalitarian' | 'redteam'
+  defaultStrategy?: 'find-flaws' | 'solve-independently' | 'decide' | 'deliver' | 'debate'
   maxRounds: number
   maxTokens: number
   /** 互通开关：true=显示所有圆桌会议；false=仅显示当前对话开启的会议。 */

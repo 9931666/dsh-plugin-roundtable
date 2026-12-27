@@ -66,6 +66,9 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   { endpoint: 'roundtable/user-actions.list', kind: 'meeting-read', requireActive: false, purpose: '读用户待办行为' },
   { endpoint: 'roundtable/review.get', kind: 'meeting-read', requireActive: false, purpose: '读评审（旧端点）' },
 
+  // ---- 针锋相对任务路径（在会议锁内拒绝已定稿或已正在进行评审的会议） ----
+  { endpoint: 'roundtable/strategy.set', kind: 'meeting-write', requireActive: false, purpose: '仅切换未开始评审的进行中红队任务路径，拒绝覆盖已定稿评审' },
+
   // ---- 评审表态（不要求 active：定稿后仍可改表态） ----
   { endpoint: 'roundtable/review.setStatus', kind: 'meeting-write', requireActive: false, purpose: '观点三态' },
   { endpoint: 'roundtable/review.endorse', kind: 'meeting-write', requireActive: false, purpose: '观点认定（旧别名）' },

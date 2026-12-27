@@ -42,6 +42,8 @@ import {
 } from './preferences.ts'
 import { setWorkspaceCandidates, workspaceCandidates } from './workspace-candidates.ts'
 import { join } from 'node:path'
+import { installModelMeter, ModelMeter } from './model-meter.ts'
+import { setModelMeterBridge } from './model-meter-bridge.ts'
 
 export const name = 'roundtable'
 
@@ -133,6 +135,12 @@ export function apply(ctx: Context, config: Config): void {
     }),
     stateDir: resolved.stateDir,
   }
+  const modelMeter = new ModelMeter(join(process.cwd(), resolved.stateDir, 'roundtable-model-meter.jsonl'))
+  const llm = ctx.get('llm') as Parameters<typeof installModelMeter>[0] | undefined
+  if (llm !== undefined && typeof ctx.on === 'function' && typeof llm.stream === 'function') {
+    ctx.effect(() => installModelMeter(llm, (event, listener) => ctx.on(event as never, listener as never), modelMeter), 'roundtable: model usage meter')
+  }
+  ctx.effect(() => setModelMeterBridge(modelMeter), 'roundtable: model usage routing')
 
   // 偏好里的 defaultMode 就是"设置页那一层"：用户一改，后续新建会议立即采用。
   const applyDefaultMode = (preference: RoundTablePreferences): void => {
@@ -177,6 +185,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     // R2.2/D5：skill 传递方式的默认值，读设置页（实时）。
     getSkillDelivery: () => (runtime.prefs.get()).skillDelivery ?? 'relay',
+    getDefaultStrategy: () => runtime.prefs.get().defaultStrategy ?? 'find-flaws',
     // R1 第 3 条：卡片默认值的设置页那一层。
     getPlannedDefaults: () => {
       const prefs = runtime.prefs.get()

@@ -44,7 +44,9 @@ test('estimateTokens：空白字符不计入', () => {
   assert.equal(estimateTokens('   \n\t  '), 0)
 })
 
-test('estimateTokens：CJK 比等价长度的拉丁更贵', () => {
+test('estimateTokens：非 ASCII 每字符按 0.6，ASCII 非空白按 0.3，向上取整', () => {
+  assert.equal(estimateTokens('αβ😀'), 2)
+  assert.equal(estimateTokens('a1'), estimateTokens('a1β'))
   assert.ok(estimateTokens('汉字') > estimateTokens('ab'))
 })
 

@@ -56,8 +56,10 @@ import {
   stateRootOf,
   withMeetingLock,
   writeMeeting,
+  writeReview,
 } from './state.ts'
 import { buildCharter } from './charter.ts'
+import { branchCharter } from './review-branches.ts'
 import { effectWithOptionalDisposer } from './harness-compat.ts'
 
 /** RPC result envelope (mirrors the apiproxy wire shape). */
@@ -228,6 +230,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
             const prefs = runtime.prefs.get()
             return ok<RoundTablePreferences>({
               defaultMode: prefs.defaultMode,
+              defaultStrategy: prefs.defaultStrategy ?? 'find-flaws',
               maxRounds: prefs.maxRounds,
               maxTokens: prefs.maxTokens,
               showAllMeetings: prefs.showAllMeetings,
@@ -259,6 +262,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
             const next = await runtime.prefs.update(sanitized)
             return ok<RoundTablePreferences>({
               defaultMode: next.defaultMode,
+              defaultStrategy: next.defaultStrategy ?? 'find-flaws',
               maxRounds: next.maxRounds,
               maxTokens: next.maxTokens,
               showAllMeetings: next.showAllMeetings,
@@ -533,6 +537,28 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               return fail('rejecting a viewpoint requires a non-empty reject_reason (驳回必填理由)')
             }
             return applyViewpointStatus(runtime, meetingId, viewpointId, status, rejectReason)
+          }
+          case 'roundtable/strategy.set': {
+            const body = payload as { meetingId?: unknown; strategy?: unknown } | undefined
+            const meetingId = typeof body?.meetingId === 'string' ? body.meetingId : ''
+            const strategy = body?.strategy
+            if (!meetingId || (strategy !== 'redteam' && strategy !== 'find-flaws' && strategy !== 'solve-independently' && strategy !== 'decide' && strategy !== 'deliver' && strategy !== 'debate')) {
+              return fail('payload must be { meetingId, strategy: redteam | find-flaws | solve-independently | decide | deliver | debate }')
+            }
+            return withMeetingRpcLock(runtime, meetingId, async (root) => {
+              const meeting = await readMeeting(root, meetingId)
+              if (!meeting) return fail(`meeting "${meetingId}" not found`)
+              if (meeting.mode !== 'redteam' || meeting.status === 'ended' || meeting.status === 'archived') return fail('任务路径只能在未结束的针锋相对会议中切换')
+              if ((meeting.strategy ?? 'redteam') === strategy) return ok({ strategy })
+              const prior = await readReview(root, meetingId)
+              if (prior?.status === 'done') return fail('本路径已有定稿评审，请新建独立会议进行比较')
+              if (prior?.reviewPass !== undefined || prior?.status === 'reviewing') return fail('本会议已有评审轮次，请新建独立会议进行比较')
+              // 保留已定稿的原评审，只在切换前没有任何定稿时允许调整。
+              if (prior) await writeReview(root, meetingId, { ...prior, status: 'done' })
+              const { strategy: _oldStrategy, ...older } = meeting
+              await writeMeeting(root, { ...(strategy === 'redteam' ? older : { ...older, strategy }), charter: branchCharter({ ...meeting, strategy: strategy === 'redteam' ? undefined : strategy }) })
+              return ok({ strategy })
+            })
           }
           case 'roundtable/feedback.append': {
             // E1/E3 匿名反馈：前端在会议结束后询问，条目写工作区级 feedback.jsonl。

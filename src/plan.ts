@@ -60,6 +60,8 @@ export interface MeetingDraft {
   goal: string
   /** 协作模式。 */
   mode: 'orchestrated' | 'egalitarian' | 'redteam'
+  /** 与模式正交的任务路径，不改协作或授权。 */
+  strategy?: 'find-flaws' | 'solve-independently' | 'decide' | 'deliver' | 'debate'
   /** 活动回合上限（每条发言/消息/代理思考计 1），超限闭麦。 */
   maxRounds: number
   /** 发言文本估算额度上限（不是真实模型账单），超限闭麦。 */
@@ -219,6 +221,7 @@ export function formatMeetingDraft(
   const settingsRows: string[][] = [
     ['会议名称', cellOr(draft.name, '（未命名）')],
     ['协作模式', modeLabel(draft.mode)],
+    ...(draft.mode === 'redteam' ? [['任务路径', ({ 'find-flaws': '找漏洞', 'solve-independently': '独立求解', 'decide': '做决定', 'deliver': '修改并验收', 'debate': '正反辩论' } as const)[draft.strategy ?? 'find-flaws'] + '（不改变协作方式或授权）']] : []),
     ['回合上限', `${draft.maxRounds} 条（每次发言/消息/代理思考计 1 条，超限闭麦）`],
     ['文本估算额度', `${draft.maxTokens}（只估算已记录发言的文本 token，不是真实模型花费；超限闭麦）`],
     ['知识库', cellOr(draft.kbPath, '（未设置：专家需要资料时由主持人按需读取转交）')],

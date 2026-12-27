@@ -15,6 +15,7 @@
  */
 
 import type { Meeting, MeetingNode, SkillDelivery } from './types.ts'
+import { TOKEN_ESTIMATE_LABEL } from './budget.ts'
 
 /** 任务信封（主持人 → 专家）：固定四段，可机械转发，不粘贴全文。 */
 export const TASK_ENVELOPE
@@ -40,7 +41,7 @@ export function usageSectionText(): string {
 4. Relay compactly. Forward with ${TASK_ENVELOPE} — quote the transcript reference instead of pasting the full text, since an expert can read the transcript itself. Experts answer as ${REPORT_ENVELOPE}, and [核心产出] is exactly the segment the gateway captures.
 5. Open every round with roundtable_status: execute each pending_actions line with the matching tool, and call roundtable_actions_clear only after every one succeeded. Pass back its next_since cursor so each poll returns only new lines.
 6. Real forks go to the human via roundtable_request_decision. Never decide for the user.
-7. Budget honesty: the token figure is an ESTIMATE OF SPOKEN TEXT (≈0.6 token/CJK char), NOT the real spend — say so when you report it. Provider-reported real usage is shown when measurable. A muted (闭麦) meeting is topped up with roundtable_set_budget.
+7. Budget honesty: the token figure is an ESTIMATE OF SPOKEN TEXT (${TOKEN_ESTIMATE_LABEL}), NOT the real spend — say so when you report it. Provider-reported real usage is shown when measurable. A muted (闭麦) meeting is topped up with roundtable_set_budget.
 8. Knowledge base and skills are relayed by you, never copied wholesale: read the one file or skill, hand over only what the expert needs, and cache the distilled points with roundtable_kb_digest — a later HIT then costs nothing.
 9. Decision ledger: every [核心产出] bullet becomes a claim, and roundtable_status lists the undecided ones. They are all yours to close out — either put them to the user via roundtable_request_decision with claim_ids, or settle them yourself with roundtable_adjudicate and a reason. Never mark a verdict "user" unless the user actually said it.
 10. 针锋相对: when a plan is settled, ASK the user first, then roundtable_start_review; red-team experts only attack the plan, and a re-review may only re-check the previous pass's endorsed flaws. Close the meeting with roundtable_export_meeting (or roundtable_export_review for the review record alone).

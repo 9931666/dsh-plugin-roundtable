@@ -16,7 +16,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { Meeting, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
+import type { Meeting, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, ReviewStrategy, SkillDelivery, UserAction } from './types.ts'
 import { ACTIVE_NODE_STATUSES, AGGREGATOR_KEY, CAPTAIN_KEY } from './types.ts'
 import {
   adjudicateClaim,
@@ -43,16 +43,18 @@ import {
   writeReview,
   writeTextAtomic,
 } from './state.ts'
+import { activeModelMeter } from './model-meter-bridge.ts'
 import { CLAIM_KIND_LABEL, CLAIM_STATUS_LABEL, classifyClaim, deriveClaims, renderClaimLedger, summarizeTally, tallyClaims } from './claims.ts'
 import { settleDecisionCard } from './claim-verdict.ts'
 import { evaluateKbDigests, mergeKbDigestEntry } from './kb-digest.ts'
 import { PLUGIN_ID, HARNESS_RANGE } from './version.ts'
 import { buildCharter } from './charter.ts'
+import { branchCharter } from './review-branches.ts'
 import { aggregateUtterances, extractCore } from './aggregator.ts'
 import { forgetNodeChild, reconcileNodeLiveness, registerNodeChild } from './node-events.ts'
 import { meetingRealUsage, sessionPressureOf } from './token-usage.ts'
 import { proxyThinkingPrompt } from './proxy-thinking.ts'
-import { assertUsable, beginActivity, beginRound, budgetExceeded, estimateTokens, markMuted } from './budget.ts'
+import { assertUsable, beginActivity, beginRound, budgetExceeded, estimateTokens, markMuted, TOKEN_ESTIMATE_LABEL } from './budget.ts'
 import { deliverToNode, interruptNode, spawnNode, steerCaptain, type MemberRuntimeConfig } from './members.ts'
 import { splitByMarkers, splitUtterance, type SplitLlmLike } from './review-split.ts'
 import {
@@ -83,6 +85,7 @@ export interface ToolsConfig {
   getExpertLimits?: () => { maxTokens: number; maxOpinions: number }
   /** Live default skill-delivery mode from settings (R2.2/D5). */
   getSkillDelivery?: () => SkillDelivery
+  getDefaultStrategy?: () => ReviewStrategy
   /** 设置卡片默认值（R1，设置页那一层；调用时实时读取）。 */
   getPlannedDefaults?: () => PlannedDefaults
   /** 观点拆分 LLM 路由（V0.2.2）：collect_review 时把发言拆成独立观点。 */
@@ -177,12 +180,7 @@ async function findMeetingByCaptain(stateRoot: string, captainId: string): Promi
   const { listMeetings } = await import('./state.ts')
   for (const id of await listMeetings(stateRoot)) {
     const meeting = await readMeeting(stateRoot, id)
-    if (meeting !== undefined
-      && meeting.captainSessionId === captainId
-      && meeting.status !== 'ended'
-      && meeting.status !== 'archived') {
-      return meeting
-    }
+    if (meeting !== undefined && meeting.captainSessionId === captainId && meeting.status !== 'ended' && meeting.status !== 'archived') return meeting
   }
   return undefined
 }
@@ -193,10 +191,8 @@ async function findMeetingByParticipant(stateRoot: string, agentId: string): Pro
   for (const id of await listMeetings(stateRoot)) {
     const meeting = await readMeeting(stateRoot, id)
     if (meeting === undefined || meeting.status === 'ended' || meeting.status === 'archived') continue
-    if (meeting.captainSessionId === agentId) return meeting
-    if (meeting.nodes.some((node) => node.id === agentId && ACTIVE_NODE_STATUSES.includes(node.status))) {
-      return meeting
-    }
+    if (meeting.status === 'ended' || meeting.status === 'archived') continue
+    if (meeting.captainSessionId === agentId || meeting.nodes.some((node) => node.id === agentId && node.status !== 'removed')) return meeting
   }
   return undefined
 }
@@ -355,6 +351,12 @@ function normalizeMode(value: unknown, fallback: 'orchestrated' | 'egalitarian' 
 }
 
 /** Normalize one skill-delivery argument (throws on garbage). */
+function branchOf(value: unknown): ReviewStrategy | undefined {
+  const valid = ['find-flaws', 'solve-independently', 'decide', 'deliver', 'debate']
+  if (value === undefined || value === '' || value === null) return undefined
+  if (typeof value !== 'string' || !valid.includes(value)) throw new Error('strategy must be find-flaws, solve-independently, decide, deliver, or debate')
+  return value as ReviewStrategy
+}
 function normalizeSkillDelivery(value: unknown, fallback: SkillDelivery): SkillDelivery {
   if (value === undefined || value === null) return fallback
   if (value === 'relay' || value === 'direct') return value
@@ -466,6 +468,10 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         enum: ['orchestrated', 'egalitarian', 'redteam'],
         description: `Collaboration mode. Defaults to "${config.defaultMode}". "orchestrated" = captain relays everything; "egalitarian" = experts debate peer-to-peer under a budget (use max_rounds/max_tokens to bound it); "redteam" = 针锋相对评审 of a settled plan (experts attack the plan).`,
       },
+      strategy: {
+        type: 'string', enum: ['find-flaws', 'solve-independently', 'decide', 'deliver', 'debate'],
+        description: 'Optional nonredteam default review task path from settings. Does not grant edit permissions or call for user decisions.',
+      },
       max_rounds: { type: 'integer', description: `Debate round cap (default ${DEFAULT_MAX_ROUNDS}); exceeding it mutes the meeting.` },
       max_tokens: { type: 'integer', description: `Estimated spoken-text token quota (default ${DEFAULT_MAX_TOKENS}); counts recorded text only, not real model spend. Use provider limits for hard cost control.` },
       kb_path: { type: 'string', description: '知识库目录（可选）：主持人按需读取其中文件并转交专家。相对路径按工作区解析。' },
@@ -541,6 +547,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
             name: meetingName,
             goal: String(args.goal ?? ''),
             mode,
+            ...(mode === 'redteam' ? { strategy: branchOf(args.strategy) ?? config.getDefaultStrategy?.() ?? 'find-flaws' } : {}),
             captainSessionId: captain.id,
             charter: '',
             nodes: [],
@@ -560,12 +567,13 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
             createdAt: now,
             updatedAt: now,
           }
-          meeting.charter = buildCharter(meeting)
+          meeting.charter = branchCharter(meeting)
           await writeMeeting(stateRoot, meeting)
           return {
             meeting_id: meeting.id,
             meeting_name: meeting.name,
             mode: meeting.mode,
+            strategy: meeting.strategy ?? '',
             max_rounds: meeting.budget.maxRounds,
             max_tokens: meeting.budget.maxTokens,
             kb_path: meeting.kbPath ?? '',
@@ -579,11 +587,12 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
 
   ctx.tools.register(defineTool({
     name: 'roundtable_plan_meeting',
-    description: 'Show the human a MEETING SETTINGS CARD before creating anything (R1). This tool does NOT create a meeting: it composes a readable draft (two Markdown tables: meeting settings + expert roster) from the user\'s request plus your plugin defaults, then BLOCKS until the user confirms. Returns decision="approved" plus the confirmed plan to pass to roundtable_create, or decision="revise" with the user\'s own words — update the draft and call this tool again (the card is shown again, revised=true). When re-confirming with revised=true, list every change you made in `changes` (an empty list is shown honestly as "未标注"). `experts[].prompt` only narrows that expert\'s focus; it must never relax the charter red lines. Call it for EVERY meeting, even a single-expert one.',
+    description: 'Show the MEETING SETTINGS CARD before creating anything. It previews settings and experts without creating a meeting, then waits for confirmation. Pass approved settings to roundtable_create. For revise, update the draft, state changes, and call again with revised=true. experts[].prompt narrows focus only. Use even for one expert.',
     parameters: {
       name: { type: 'string', required: true, description: '草案里的会议名称（也是会议 id 的来源）。' },
       goal: { type: 'string', required: true, description: '会议背景与核心目标（总纲第一节）。' },
       mode: { type: 'string', enum: ['orchestrated', 'egalitarian', 'redteam'], description: '协作模式；缺省用设置页的默认模式。' },
+      strategy: { type: 'string', enum: ['find-flaws', 'solve-independently', 'decide', 'deliver', 'debate'], description: '红队任务路径；不改协作方式或授权。' },
       experts: {
         type: 'array',
         description: '草案里的专家名单（卡片上逐个列出）。',
@@ -621,6 +630,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           name: { type: 'string', required: true },
           goal: { type: 'string', required: true },
           mode: { type: 'string', required: true },
+          strategy: { type: 'string' },
           max_rounds: { type: 'integer', required: true },
           max_tokens: { type: 'integer', required: true },
           kb_path: { type: 'string', required: true },
@@ -679,6 +689,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         name,
         goal,
         mode: defaults.mode,
+        ...(defaults.mode === 'redteam' ? { strategy: branchOf(args.strategy) ?? config.getDefaultStrategy?.() ?? 'find-flaws' } : {}),
         maxRounds: defaults.maxRounds,
         maxTokens: defaults.maxTokens,
         kbPath,
@@ -699,7 +710,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const available = await listInvocableSkills(ctx, workspace, exec.signal)
       const detail = renderPlanCard(draft, available, {
         revised: args.revised === true,
-        changes,
+        changes: draft.mode === 'redteam' ? [...changes, ...(draft.strategy ? [`当前任务路径：${draft.strategy}`] : [])] : changes,
         // 专家没写路由时卡片显示「继承主持人」；把主持人实际路由带上，用户才看得到继承的是什么。
         inheritedRoute: { provider: captain.options.provider, model: captain.options.model },
       })
@@ -726,6 +737,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         name: draft.name,
         goal: draft.goal,
         mode: draft.mode,
+        strategy: draft.strategy ?? '',
         max_rounds: draft.maxRounds,
         max_tokens: draft.maxTokens,
         kb_path: draft.kbPath,
@@ -765,6 +777,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         name: draft.name,
         goal: draft.goal,
         mode: draft.mode,
+        strategy: draft.strategy ?? '',
         max_rounds: draft.maxRounds,
         max_tokens: draft.maxTokens,
         kb_path: draft.kbPath,
@@ -854,7 +867,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           delivery: fresh.skillDelivery ?? config.getSkillDelivery?.() ?? 'relay',
         })
         fresh.nodes.push(node)
-        fresh.charter = buildCharter(fresh)
+        fresh.charter = branchCharter(fresh)
         try {
           await writeMeeting(stateRoot, fresh)
         } catch (error: unknown) {
@@ -906,7 +919,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         node.status = 'removed'
         const before = fresh.edges.length
         fresh.edges = fresh.edges.filter((edge) => edge.from !== node.key && edge.to !== node.key)
-        fresh.charter = buildCharter(fresh)
+        fresh.charter = branchCharter(fresh)
         await writeMeeting(stateRoot, fresh)
         return { node, removedEdges: before - fresh.edges.length }
       })
@@ -956,7 +969,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         const direction = normalizeEdgeDirection(args.direction)
         const edge: MeetingEdge = { id: randomUUID(), from, to, direction, createdAt: Date.now() }
         fresh.edges.push(edge)
-        fresh.charter = buildCharter(fresh)
+        fresh.charter = branchCharter(fresh)
         await writeMeeting(stateRoot, fresh)
         return { edge_id: edge.id, from, to, direction }
       })
@@ -994,7 +1007,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         } else {
           throw new Error('provide edge_id, or both from and to')
         }
-        fresh.charter = buildCharter(fresh)
+        fresh.charter = branchCharter(fresh)
         await writeMeeting(stateRoot, fresh)
         return { removed: before !== fresh.edges.length }
       })
@@ -1018,11 +1031,12 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           round: { type: 'integer', required: true },
           tokens_used: { type: 'integer', required: true },
           budget_remaining_tokens: { type: 'integer', required: true },
+          estimate_unit: { type: 'string', required: true },
         },
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `Contribution recorded (id ${value.utterance_id}, round ${value.round}); meeting token budget remaining ${value.budget_remaining_tokens}.`,
+        text: `Contribution recorded (id ${value.utterance_id}, round ${value.round}); remaining spoken-text estimate ${value.budget_remaining_tokens} (not actual cost).`,
       }],
     },
     async execute(args, exec) {
@@ -1049,6 +1063,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           utterance_id: utterance.id,
           round: utterance.round,
           tokens_used: estimateTokens(content),
+          estimate_unit: 'spoken-text-unit',
           budget_remaining_tokens: Math.max(0, meeting.budget.maxTokens - meeting.budget.usedTokens),
         }
       })
@@ -1775,6 +1790,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           collected: { type: 'integer', required: true },
           split_attempts: { type: 'integer', required: true },
           split_failures: { type: 'integer', required: true },
+          split_model_usage: { type: 'string', enum: ['measured', 'not-reported', 'incomplete'], required: true },
           status: { type: 'string', required: true },
         },
       },
@@ -1782,7 +1798,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         type: 'text',
         text: `Review collected: ${value.collected} viewpoint(s) (${value.split_attempts} split attempt(s)`
           + `${value.split_failures > 0 ? `, ${value.split_failures} fell back to the local splitter` : ''}`
-          + `), status ${value.status}.`,
+          + `), status ${value.status}; split-model usage: ${value.split_model_usage} (provider tokens, not global cost).`,
       }],
     },
     async execute(_args, exec) {
@@ -1820,6 +1836,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       // 观点拆分（三道防线）：LLM 优先，任何失败 → 本地启发式兜底（零 token）→
       // 仍失败则整条兜底（seq=0）。这段可能在锁外跑很久，所以结果先攒在内存。
       const llm = ctx.get('llm') as SplitLlmLike | undefined
+      const meter = activeModelMeter()
       const splitConfig = config.reviewSplit
       const splitOutcomes: {
         id: string
@@ -1827,14 +1844,29 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         content: string
         ts: number
         lines: Awaited<ReturnType<typeof splitUtterance>> | null
+        usageAlreadyCounted: boolean
       }[] = []
       let splitAttempts = 0
       let splitFailures = 0
+      const splitAttemptByUtterance = new Map<string, string>()
       for (const item of pending) {
         let lines: Awaited<ReturnType<typeof splitUtterance>> | null = null
+        let usageAlreadyCounted = false
         if (llm !== undefined && splitConfig !== undefined) {
           try {
-            lines = await splitUtterance(llm, splitConfig, item.nodeKey, item.content)
+            const splitSession = `roundtable-split:${located.id}:${randomUUID()}`
+            const release = meter?.bind(splitSession, { meetingId: located.id, nodeKey: item.nodeKey })
+            try {
+              const beforeIds = new Set(meter?.snapshot().entries.map(entry => entry.callId) ?? [])
+              const attempt = randomUUID()
+              splitAttemptByUtterance.set(item.id, attempt)
+              lines = await splitUtterance(llm, splitConfig, item.nodeKey, item.content, splitSession)
+              await meter?.flush()
+              for (const entry of meter?.snapshot().entries ?? []) {
+                if (!beforeIds.has(entry.callId)) meter?.attach(entry.callId, { ...(entry.meetingId === undefined ? {} : { meetingId: entry.meetingId }), ...(entry.nodeKey === undefined ? {} : { nodeKey: entry.nodeKey }), settledBy: attempt })
+              }
+              usageAlreadyCounted = meter?.snapshot().entries.some(entry => entry.settledBy === attempt) ?? false
+            } finally { release?.() }
             splitAttempts += 1
           } catch (error: unknown) {
             // 失败必须计数：早先两层 `catch {}` 全静默，输出里的「0 次尝试」
@@ -1853,7 +1885,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
             ctx.logger.warn(`roundtable: local marker split of utterance ${item.id} failed: ${String(error)}`)
           }
         }
-        splitOutcomes.push({ ...item, lines })
+        splitOutcomes.push({ ...item, lines, usageAlreadyCounted })
       }
 
       // ── 第三段（持锁，短）──合并结果。
@@ -1864,10 +1896,22 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         // 保证幂等（同一发言不会因为两段之间的时间窗口被重复收进来）。
         const already = new Set(review.viewpoints.map((viewpoint) => viewpoint.utteranceId))
         let collected = 0
+        const applyUsage = (outcome: { id: string; usageAlreadyCounted: boolean }): void => {
+          if (outcome.usageAlreadyCounted || meter === undefined) return
+          const attempt = splitAttemptByUtterance.get(outcome.id)
+          const usages = meter.snapshot().entries.filter(entry => entry.meetingId === located.id && entry.source === 'split' && entry.settledBy === attempt)
+          const sum = usages.reduce((total, entry) => total + entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens, 0)
+          if (sum === 0) return
+          const raw = review.splitModelUsage ?? []
+          if (raw.some(item => item.utteranceId === outcome.id)) return
+          raw.push({ utteranceId: outcome.id, modelTokens: sum, calls: usages.length, provisional: true })
+          review.splitModelUsage = raw
+        }
+        let splitUsageStatus: 'measured' | 'not-reported' | 'incomplete' = 'not-reported'
         for (const outcome of splitOutcomes) {
           if (already.has(outcome.id)) continue
-          const { lines } = outcome
-          if (lines !== null && lines.length > 0) {
+        const { lines } = outcome
+        if (lines !== null && lines.length > 0) {
             lines.forEach((line, index) => {
               review.viewpoints.push({
                 id: `${outcome.id}#${index + 1}`,
@@ -1894,12 +1938,15 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
               ts: outcome.ts,
               seq: 0,
             })
-            collected += 1
-          }
+          collected += 1
+        }
+        applyUsage(outcome)
+        if (outcome.lines !== null && review.splitModelUsage?.some(item => item.utteranceId === outcome.id)) splitUsageStatus = 'measured'
+        else if (outcome.lines !== null) splitUsageStatus = splitUsageStatus === 'measured' ? 'incomplete' : 'not-reported'
         }
         if (collected > 0) review.status = 'ready'
         await writeReview(stateRoot, fresh.id, review)
-        return { collected, split_attempts: splitAttempts, split_failures: splitFailures, status: review.status }
+        return { collected, split_attempts: splitAttempts, split_failures: splitFailures, split_model_usage: splitUsageStatus, status: review.status }
       })
     },
   }))
@@ -1997,10 +2044,10 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
 
   ctx.tools.register(defineTool({
     name: 'roundtable_export_meeting',
-    description: 'Export the meeting as a Markdown deliverable. format="brief" (preferred first result for the user) is a one-page decision brief: goal, adopted decisions with reasons/deciders, open/rejected/parked claims, dissent, next actions and reading caveats. format="full" is the complete archive with every transcript line. Writes export-brief.md or export.md under the meeting directory unless save=false. Works in progress/muted. Requires the captain.',
+    description: 'Export Markdown (captain). format="brief" (default): decisions, claims, dissent, evidence, actions and transcript pointers. format="full": archive. Writes export-brief.md or export.md under the meeting directory unless save=false. Works in progress/muted.',
     parameters: {
       save: { type: 'boolean', description: 'Write the brief to <meetingDir>/export-brief.md or the full archive to <meetingDir>/export.md (default true). Pass false to only return the text.' },
-      format: { type: 'string', enum: ['brief', 'full'], description: 'brief = 一页式决策收口报告（默认）；full = 完整会议档案。' },
+      format: { type: 'string', enum: ['brief', 'full'], description: 'brief（默认）决策简报；full 完整档案。' },
     },
     output: {
       schema: {
@@ -2337,7 +2384,7 @@ function renderReviewMarkdown(review: ReviewRecord, meeting: Meeting): string {
     .filter((node) => node.status !== 'removed')
     .map((node) => `${node.key}（${node.provider ?? '-'}/${node.model ?? '-'}）`)
   out.push(`- **专家**：${expertRoutes.length === 0 ? '-' : expertRoutes.join('、')}`)
-  out.push(`- **额度用量**：${meeting.budget.usedRounds}/${meeting.budget.maxRounds} 条活动 · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} 发言文本估算（不是真实花费）`)
+  out.push(`- **额度估算**：${meetingBudgetLine(meeting)}`)
   out.push(`- **真实用量**：${realUsageLine(meeting)}`)
   out.push('---', '')
   out.push(renderReviewBody(review))
@@ -2437,6 +2484,11 @@ function formatStamp(ts: number): string {
  * `user-actions.jsonl`），**不新增任何状态**；会议进行中也能导出，此时头部
  * 会标注"进行中快照"，避免把半场会议误当成结论。
  */
+/** Report cumulative utilization honestly; this is a quota estimate, not spend. */
+export function meetingBudgetLine(meeting: Meeting): string {
+  return `${meeting.budget.usedRounds}/${meeting.budget.maxRounds} activities · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} estimated units (${TOKEN_ESTIMATE_LABEL}; not actual cost)`
+}
+
 export function renderMeetingMarkdown(
   meeting: Meeting,
   utterances: readonly MeetingUtterance[],
@@ -2457,7 +2509,7 @@ export function renderMeetingMarkdown(
   out.push(`- **状态**：${meeting.status}${running ? '（进行中快照）' : ''}`)
   out.push(`- **创建时间**：${formatStamp(meeting.createdAt)}`)
   out.push(`- **${running ? '最后更新' : '结束时间'}**：${formatStamp(meeting.updatedAt)}`)
-  out.push(`- **额度用量**：${meeting.budget.usedRounds}/${meeting.budget.maxRounds} 条活动 · ${meeting.budget.usedTokens}/${meeting.budget.maxTokens} 发言文本估算（不是真实花费）`)
+  out.push(`- **额度估算**：${meetingBudgetLine(meeting)}`)
   out.push(`- **真实用量**：${realUsageLine(meeting)}`)
   if ((meeting.kbPath ?? '') !== '') out.push(`- **知识库**：${meeting.kbPath}`)
   if ((meeting.skills ?? []).length > 0) {

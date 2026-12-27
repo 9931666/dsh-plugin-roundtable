@@ -25,6 +25,7 @@ import { hasReasoning, parseSpeech } from './speech.ts'
 import { BRAND_LOGOS } from './brand-logos.generated.ts'
 import { InlineIcon } from './icons.tsx'
 import { MeetingDeleteButton } from './MeetingDeleteButton.tsx'
+import { STRATEGIES, findStrategy } from './review-strategies.ts'
 import styles from './RoundTableView.module.css'
 
 export interface RoundTableViewInjected {
@@ -1133,7 +1134,8 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
     )
   }
 
-  const modeLabel = meeting.mode === 'egalitarian'
+  const strategy = meeting.mode === 'redteam' ? findStrategy(meeting.strategy) : undefined
+  const modeLabel = strategy ? `${translate('modeRedteam')} · ${strategy.title}` : meeting.mode === 'egalitarian'
     ? translate('modeEgalitarian')
     : meeting.mode === 'redteam'
       ? translate('modeRedteam')
@@ -1392,6 +1394,30 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
               </select>
             ) : null}
             <span className={`${styles.badge} ${styles.modeBadge}`}>{modeLabel}</span>
+            {meeting.mode === 'redteam' ? (
+              <select
+                aria-label="评审任务路径"
+                title="任务路径决定要完成的产物；不改变专家如何协作，也不授予写入、用户决策或发布权限。"
+                className={styles.strategySelect}
+                disabled={meeting.status === 'ended' || meeting.status === 'archived'}
+                value={meeting.strategy ?? 'redteam'}
+                onChange={(event) => {
+                  const select = event.currentTarget
+                  const value = select.value
+                  const branch = value === 'redteam' ? { key: 'redteam' as const, title: '原版方案评审' } : findStrategy(value)
+                  if (!branch) return
+                  void rpc<unknown>('roundtable/strategy.set', { meetingId: meeting.id, strategy: branch.key })
+                    .then((result) => {
+                      if (result.ok) { setToast({ kind: 'ok', text: `任务路径：${branch.title}` }); void refresh() }
+                      else { select.value = meeting.strategy ?? 'redteam'; setToast({ kind: 'err', text: result.error?.message ?? '任务路径未更新' }) }
+                    })
+                    .catch(() => { select.value = meeting.strategy ?? 'redteam'; setToast({ kind: 'err', text: '任务路径未更新' }) })
+                }}
+              >
+                <option value="redteam">原版针锋相对评审</option>
+                {STRATEGIES.map((branch) => <option key={branch.key} value={branch.key}>{branch.title}</option>)}
+              </select>
+            ) : null}
             <span className={meeting.status === 'muted' ? `${styles.badge} ${styles.statusBadgeMuted}` : styles.badge}>
               {meeting.status === 'ended' || meeting.status === 'archived'
                 ? translate('panelStatusEnded')

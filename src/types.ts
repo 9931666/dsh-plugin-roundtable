@@ -13,6 +13,9 @@
  *  peer-to-peer, or a 针锋相对 (red-team) review of a settled plan. */
 export type MeetingMode = 'orchestrated' | 'egalitarian' | 'redteam'
 
+/** 针锋相对的具体任务。缺省值只属于旧会议，不把新任务倒推为原版评审。 */
+export type ReviewStrategy = 'find-flaws' | 'solve-independently' | 'decide' | 'deliver' | 'debate'
+
 /** skill 传递方式（D5）：主持人中转 / 专家直接调用。 */
 export type SkillDelivery = 'relay' | 'direct'
 
@@ -309,6 +312,8 @@ export interface KbDigestFile {
 
 /** The full durable meeting record (transcript lives in transcript.jsonl). */
 export interface Meeting {
+  /** 只在针锋相对下记录；策略决定任务与产物，不改变统筹/平等通信方式。 */
+  strategy?: ReviewStrategy
   /**
    * 数据格式版本（`meeting.json` 的形状版本）。
    *
@@ -433,6 +438,8 @@ export interface ReviewRecord {
   /** schema 版本：1=旧（endorsed 布尔）；2=三态 + 观点拆分（当前）。缺失视为 1。 */
   schemaVersion: 1 | 2
   viewpoints: ReviewViewpoint[]
+  /** 按原发言记录观点拆分模型的 provider 用量；只补未知项，不覆盖旧记录，不冒充全局费用。 */
+  splitModelUsage?: Array<{ utteranceId: string; modelTokens: number; calls: number; provisional: true }>
   startedAt: number
   updatedAt: number
   /** 完成评审的时间（status → done 时写）。 */

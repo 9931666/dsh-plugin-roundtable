@@ -34,7 +34,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { RolePreset, RoleSquad, RoleSquadMember } from './types.ts'
+import type { ReviewStrategy, RolePreset, RoleSquad, RoleSquadMember } from './types.ts'
 import { writeTextAtomic } from './state.ts'
 
 /* ------------------------------------------------------------------ *
@@ -70,6 +70,8 @@ export function preferencesFilePath(): string {
 /** Wire shape of the runtime preferences. */
 export interface RoundTablePreferences {
   readonly defaultMode: 'orchestrated' | 'egalitarian' | 'redteam'
+  /** 设置里先选针锋相对、实际开会前再按场景选策略；这里只记住上次偏好。 */
+  readonly defaultStrategy?: ReviewStrategy
   readonly maxRounds: number
   readonly maxTokens: number
   /** 互通开关：true = 显示所有圆桌会议；false = 仅显示当前对话开启的会议。 */
@@ -100,6 +102,7 @@ export interface RoundTablePreferences {
 export function defaultPreferences(defaultMode: RoundTablePreferences['defaultMode']): RoundTablePreferences {
   return {
     defaultMode,
+    defaultStrategy: 'find-flaws',
     maxRounds: 10,
     maxTokens: 200_000,
     showAllMeetings: true,
@@ -277,6 +280,8 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
   }
   const asMode = (value: unknown): RoundTablePreferences['defaultMode'] | undefined =>
     value === 'orchestrated' || value === 'egalitarian' || value === 'redteam' ? value : undefined
+  const asStrategy = (value: unknown): ReviewStrategy | undefined =>
+    value === 'find-flaws' || value === 'solve-independently' || value === 'decide' || value === 'deliver' || value === 'debate' ? value : undefined
   const asPositiveInt = (value: unknown): number | undefined =>
     typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : undefined
   const asTokens = (value: unknown): number | undefined =>
@@ -288,6 +293,7 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
 
   return {
     defaultMode: pick('defaultMode', base.defaultMode, asMode),
+    defaultStrategy: pick('defaultStrategy', base.defaultStrategy, asStrategy),
     maxRounds: pick('maxRounds', base.maxRounds, asPositiveInt),
     maxTokens: pick('maxTokens', base.maxTokens, asTokens),
     showAllMeetings: pick('showAllMeetings', base.showAllMeetings, asBoolean),
