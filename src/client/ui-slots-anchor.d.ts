@@ -97,6 +97,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         active: boolean
       }
     }
+    /** Frame-wide click-through floating layer (host 0.4.0-rc.2, root list). */
+    'shell.overlay': {
+      kind: 'list'
+      scope: 'root'
+    }
   }
 }
 

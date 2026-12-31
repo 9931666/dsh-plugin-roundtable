@@ -181,6 +181,94 @@ export interface WireFeedbackEntry {
   note?: string
 }
 
+/** 待确认设置卡里的专家（只读展示用）。 */
+export interface WireDraftExpert {
+  key: string
+  role?: string
+  provider?: string
+  model?: string
+  prompt?: string
+}
+
+/** 单场高级设置快照（与 host `MeetingAdvancedSettings` 同形）。 */
+export interface WireAdvancedSettings {
+  tools?: { enabled: boolean; selectedIds: string[]; perExpert?: Record<string, string[]> }
+  directionGate?: boolean
+  kbGuard?: { enabled: boolean; smallFileBytes: number; defaultLimit: number; trustedFolders: string[] }
+  prompts?: {
+    enabled: boolean
+    answerFormat?: string
+    fragmentIds?: string[]
+    charterFragmentIds?: string[]
+    perExpert?: Record<string, string[]>
+  }
+  routing?: { enabled: boolean }
+  redteamStyle?: 'objective' | 'emotional'
+  kbReminder?: boolean
+  feedbackEnabled?: boolean
+}
+
+/** 待确认/已确认的设置卡草案（与 host `MeetingDraft` 同形）。 */
+export interface WireMeetingDraft {
+  name: string
+  goal: string
+  mode: 'orchestrated' | 'egalitarian' | 'redteam'
+  maxRounds: number
+  maxTokens: number
+  kbPath: string
+  skills: string[]
+  skillDelivery: 'relay' | 'direct'
+  experts: WireDraftExpert[]
+  advanced?: WireAdvancedSettings
+}
+
+/** 全局高级默认值（保存为默认时写回 `meetingDefaults`）。 */
+export interface WireMeetingDefaults {
+  tools: { enabled: boolean; selectedIds: string[] }
+  directionGate: boolean
+  kbGuard: { enabled: boolean; smallFileBytes: number; defaultLimit: number; trustedFolders: string[] }
+  prompts: { enabled: boolean; answerFormat?: string; fragmentIds?: string[]; charterFragmentIds?: string[] }
+  routing: { enabled: boolean }
+  redteamStyle: 'objective' | 'emotional'
+  kbReminder: boolean
+  feedbackEnabled: boolean
+}
+
+export interface WirePlanSkill {
+  name: string
+  description?: string
+}
+
+export interface WireInheritedRoute {
+  provider?: string
+  model?: string
+}
+
+/** 一条待确认草案（`roundtable/plan.pending` 的 `pending[]` 项）。 */
+export interface WirePendingPlan {
+  planId: string
+  captainSessionId: string
+  workspace: string
+  draft: WireMeetingDraft
+  revised: boolean
+  changes: string[]
+  availableSkills: WirePlanSkill[]
+  inheritedRoute?: WireInheritedRoute
+  kbHasIndex?: boolean
+  createdAt: number
+  expiresAt: number
+}
+
+/** 最近一次已确认草案（无 pending 时侧边栏只读展示）。 */
+export interface WireConfirmedPlan {
+  planId: string
+  captainSessionId: string
+  workspace: string
+  draft: WireMeetingDraft
+  confirmedAt: number
+  expiresAt: number
+}
+
 export interface WireUtterance {
   id: string
   from: string
@@ -309,6 +397,10 @@ export interface RoundTablePrefs {
   sidebarEntryEnabled: boolean
   /** 会话标签页入口（默认 true）：对话页顶部「圆桌会议」标签页。 */
   conversationTabEnabled: boolean
+  /** M1：侧边栏「会议设置」入口（默认 true）。 */
+  setupEntryEnabled?: boolean
+  /** M1：高级设置的全局默认值（设置页暂不改写，保存时由服务端保留）。 */
+  meetingDefaults?: WireMeetingDefaults
   /** B3：用户自建角色预设（全局；不预置内置角色）。 */
   rolePresets: WireRolePreset[]
   /** B3+：用户自建阵容预设（全局；不预置内置阵容）。 */

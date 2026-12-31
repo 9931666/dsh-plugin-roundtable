@@ -97,3 +97,12 @@ test('checkEndpointGate：声明要求闸门但没传时会报错', () => {
 test('checkEndpointGate：不要求闸门的端点放行（传不传都行）', () => {
   assert.equal(checkEndpointGate('roundtable/prefs.get', false), undefined)
 })
+
+test('M1 的 plan.ping / plan.pending / plan.answer 均已登记为 global 且不需要会议闸门', () => {
+  for (const endpoint of ['roundtable/plan.ping', 'roundtable/plan.pending', 'roundtable/plan.answer']) {
+    const spec = ENDPOINT_INDEX.get(endpoint)
+    assert.ok(spec !== undefined, `${endpoint} 未登记`)
+    assert.equal(spec.kind, 'global')
+    assert.equal(spec.requireActive, false)
+  }
+})

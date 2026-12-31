@@ -35,6 +35,7 @@ import {
   ROUNDTABLE_PANELS,
   SQUAD_MAX,
   SQUAD_MEMBER_MAX,
+  defaultMeetingDefaults,
   sanitizeHiddenPanels,
   sanitizeRolePresets,
   sanitizeSquads,
@@ -59,6 +60,7 @@ import {
 } from './state.ts'
 import { buildCharter } from './charter.ts'
 import { effectWithOptionalDisposer } from './harness-compat.ts'
+import type { PlanAnswerAction, PlanSessionService } from './plan-session.ts'
 
 /** RPC result envelope (mirrors the apiproxy wire shape). */
 export type RpcResult<T> =
@@ -87,6 +89,8 @@ export interface RoundTableRuntime {
   /** 偏好读写（见 preferences.ts：宿主 settings 服务在 0.2.0-rc.2 已重构）。 */
   prefs: PreferenceStore
   stateDir: string
+  /** rc.21 M1：待确认会议草案服务（工具与浏览器 RPC 共享）。 */
+  plans: PlanSessionService
 }
 
 /**
@@ -247,6 +251,8 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               legendHidden: prefs.legendHidden === true,
               sidebarEntryEnabled: prefs.sidebarEntryEnabled ?? true,
               conversationTabEnabled: prefs.conversationTabEnabled ?? true,
+              setupEntryEnabled: prefs.setupEntryEnabled ?? true,
+              meetingDefaults: prefs.meetingDefaults ?? defaultMeetingDefaults(prefs.feedbackEnabled),
               rolePresets: sanitizeRolePresets(prefs.rolePresets),
               squads: sanitizeSquads(prefs.squads),
             })
@@ -278,6 +284,8 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               legendHidden: next.legendHidden === true,
               sidebarEntryEnabled: next.sidebarEntryEnabled ?? true,
               conversationTabEnabled: next.conversationTabEnabled ?? true,
+              setupEntryEnabled: next.setupEntryEnabled ?? true,
+              meetingDefaults: next.meetingDefaults ?? defaultMeetingDefaults(next.feedbackEnabled),
               rolePresets: sanitizeRolePresets(next.rolePresets),
               squads: sanitizeSquads(next.squads),
             })
@@ -603,6 +611,60 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               cleared += await clearFeedback(stateRoot)
             }
             return ok({ cleared })
+          }
+          case 'roundtable/plan.ping': {
+            // 浏览器设置卡心跳：只有最近有 Web 客户端时，plan_meeting 才走三栏卡；
+            // 否则回退到宿主 userQuestions 的 Markdown 设置卡。
+            runtime.plans.ping()
+            return ok({ pong: true, web: true, at: Date.now() })
+          }
+          case 'roundtable/plan.pending': {
+            const body = payload as { sessionId?: unknown; workspace?: unknown } | undefined
+            const sessionId = typeof body?.sessionId === 'string' && body.sessionId.trim() !== ''
+              ? body.sessionId.trim()
+              : undefined
+            const workspace = typeof body?.workspace === 'string' && body.workspace.trim() !== ''
+              ? body.workspace.trim()
+              : undefined
+            const filter = {
+              ...(sessionId === undefined ? {} : { sessionId }),
+              ...(workspace === undefined ? {} : { workspace }),
+            }
+            return ok({
+              pending: runtime.plans.listPending(filter),
+              recent: runtime.plans.getRecentConfirmed(filter) ?? null,
+              now: Date.now(),
+            })
+          }
+          case 'roundtable/plan.answer': {
+            const body = payload as {
+              planId?: unknown
+              sessionId?: unknown
+              workspace?: unknown
+              action?: unknown
+              draft?: unknown
+              note?: unknown
+            } | undefined
+            const planId = typeof body?.planId === 'string' ? body.planId.trim() : ''
+            const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : ''
+            const workspace = typeof body?.workspace === 'string' ? body.workspace.trim() : ''
+            const action = typeof body?.action === 'string' ? body.action : ''
+            if (planId === '' || sessionId === '' || workspace === '') {
+              return fail('payload must be { planId, sessionId, workspace, action }')
+            }
+            if (action !== 'approve' && action !== 'revise' && action !== 'cancel') {
+              return fail('action must be "approve" | "revise" | "cancel"')
+            }
+            const result = runtime.plans.answer({
+              planId,
+              sessionId,
+              workspace,
+              action: action as PlanAnswerAction,
+              ...(body !== undefined && 'draft' in body ? { draft: body.draft } : {}),
+              ...(typeof body?.note === 'string' ? { note: body.note } : {}),
+            })
+            if (!result.ok) return fail(result.error)
+            return ok({ accepted: true })
           }
           default:
             return fail(`unknown endpoint: ${endpoint}`)

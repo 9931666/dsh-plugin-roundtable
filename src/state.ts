@@ -181,8 +181,12 @@ export async function writeMeeting(stateRoot: string, meeting: Meeting): Promise
  *   `claimIds` 也没有 `claims.jsonl`，读出来就是"账本为空"，语义正确，
  *   所以 v1→v2 的迁移函数是恒等（不改任何字段）——但版本号仍然递增，
  *   因为它如实记录了"这份文件由支持账本的版本写出"。
+ * - **3**（2027-01-01，rc.21 M1）：单场高级设置 `advanced`、创建时冻结的
+ *   `promptSnapshot`、节点显式切模型留痕 `routeHistory`，以及会议目录下的
+ *   `kb-reads.json` / `tool-calls.jsonl`。全部是可选/追加字段，旧会议缺失
+ *   时按"未启用/旧行为"处理，所以 2→3 同样是恒等迁移。
  */
-export const CURRENT_MEETING_SCHEMA_VERSION = 2
+export const CURRENT_MEETING_SCHEMA_VERSION = 3
 
 /**
  * 相邻版本迁移表：键 = 源版本，值 = 把该版本升到「源版本 + 1」的函数。
@@ -193,6 +197,7 @@ export const CURRENT_MEETING_SCHEMA_VERSION = 2
  */
 const MEETING_MIGRATIONS: Readonly<Record<number, (meeting: Meeting) => Meeting>> = {
   1: (meeting) => meeting,
+  2: (meeting) => meeting,
 }
 
 /** 每个会话只播报一次迁移告警，避免 1 秒轮询的快照把日志刷爆。 */

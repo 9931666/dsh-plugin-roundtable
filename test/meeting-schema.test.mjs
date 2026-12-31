@@ -151,3 +151,38 @@ test('读写闭环：旧文件被 writeMeeting 落盘时自动升到当前版本
     await cleanup()
   }
 })
+
+test('当前 schema 版本为 3（rc.21 M1）：v2→v3 恒等迁移，不补写新可选字段', () => {
+  assert.equal(CURRENT_MEETING_SCHEMA_VERSION, 3)
+  const out = normalizeMeeting(legacyMeeting({ schemaVersion: 2, round: 4 }))
+  assert.equal(out.schemaVersion, 3)
+  assert.equal(out.round, 4, '迁移不得改写业务字段')
+  assert.equal(out.advanced, undefined, '旧会议缺失 advanced = 未启用/旧行为，不能凭空补默认值')
+  assert.equal(out.promptSnapshot, undefined)
+})
+
+test('v3 可选字段 advanced / promptSnapshot / routeHistory 原样保留', () => {
+  const advanced = {
+    directionGate: false,
+    kbGuard: { enabled: true, smallFileBytes: 1024, defaultLimit: 2, trustedFolders: ['notes'] },
+    tools: { enabled: true, selectedIds: ['weather'], perExpert: { reviewer: [] } },
+  }
+  const promptSnapshot = {
+    answerFormat: 'concise',
+    fragmentIds: ['role-expert'],
+    text: '冻结后的提示词',
+    frozenAt: 12,
+  }
+  const routeHistory = [{ ts: 5, from: { provider: 'a', model: 'b' }, to: { provider: 'p', model: 'm' }, reason: '规则' }]
+  const meeting = legacyMeeting({
+    schemaVersion: 3,
+    advanced,
+    promptSnapshot,
+    nodes: [{ id: 'c1', key: 'reviewer', status: 'idle', joinedAt: 1, routeHistory }],
+  })
+  const out = normalizeMeeting(meeting)
+  assert.deepEqual(out.advanced, advanced)
+  assert.deepEqual(out.promptSnapshot, promptSnapshot)
+  assert.deepEqual(out.nodes[0].routeHistory, routeHistory)
+  assert.equal(out.schemaVersion, 3)
+})

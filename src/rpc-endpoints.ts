@@ -52,6 +52,9 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   { endpoint: 'roundtable/models.list', kind: 'global', requireActive: false, purpose: '模型目录（专家下拉）' },
   { endpoint: 'roundtable/feedback.list', kind: 'global', requireActive: false, purpose: '反馈列表' },
   { endpoint: 'roundtable/feedback.clear', kind: 'global', requireActive: false, purpose: '清空反馈' },
+  { endpoint: 'roundtable/plan.ping', kind: 'global', requireActive: false, purpose: 'Web 设置卡心跳' },
+  { endpoint: 'roundtable/plan.pending', kind: 'global', requireActive: false, purpose: '读取待确认/最近确认的会议设置草案' },
+  { endpoint: 'roundtable/plan.answer', kind: 'global', requireActive: false, purpose: '提交设置卡的确认/修改/取消' },
 
   // ---- 会议写入（必须 active） ----
   { endpoint: 'roundtable/edge.add', kind: 'meeting-write', requireActive: true, purpose: '加连线' },

@@ -46,6 +46,16 @@ const ROLE_PRESET_LIMIT = 50
 const SQUAD_LIMIT = 20
 const SQUAD_MEMBER_LIMIT = 8
 
+/**
+ * 设置页不编辑 meetingDefaults：从整份偏好写入里去掉它，避免用页面加载时的
+ * 旧快照覆盖三栏卡刚“保存为默认”的新值。服务端 normalizePreferences 会让
+ * 缺失字段沿用当前值。
+ */
+function withoutMeetingDefaults(prefs: RoundTablePrefs): Record<string, unknown> {
+  const { meetingDefaults: _meetingDefaults, ...rest } = prefs
+  return rest
+}
+
 export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.Element {
   const { rpc, t } = props
   const [prefs, setPrefs] = useState<RoundTablePrefs | null>(null)
@@ -167,6 +177,7 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
         legendHidden: prefs.legendHidden === true,
         sidebarEntryEnabled: prefs.sidebarEntryEnabled !== false,
         conversationTabEnabled: prefs.conversationTabEnabled !== false,
+        setupEntryEnabled: prefs.setupEntryEnabled !== false,
       }),
       (ok) => {
         setSaving(false)
@@ -237,7 +248,7 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
       const payload = mutate(current)
       setPrefs(payload)
       try {
-        const result = await rpc<RoundTablePrefs>('roundtable/prefs.set', { ...payload })
+        const result = await rpc<RoundTablePrefs>('roundtable/prefs.set', withoutMeetingDefaults(payload))
         if (result.ok) {
           // 写回权威值，作为下一次写的基础（避免用过期的 UI 快照覆盖别人的结果）。
           prefsRef.current = result.value
@@ -342,7 +353,7 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
     if (prefs === null) return
     const full: RoundTablePrefs = { ...prefs, squads: next }
     setPrefs(full)
-    void rpc<RoundTablePrefs>('roundtable/prefs.set', { ...full })
+    void rpc<RoundTablePrefs>('roundtable/prefs.set', withoutMeetingDefaults(full))
       .then((result) => {
         if (result.ok) {
           setPrefs(result.value)
@@ -553,6 +564,22 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
           </span>
         </label>
         <div className={styles.hint}>{t('settingsConversationTabHint')}</div>
+      </div>
+      <div className={styles.field}>
+        <label className={styles.label}>{t('settingsSetupEntry')}</label>
+        <label className={styles.switchRow}>
+          <input
+            type="checkbox"
+            className={styles.switchInput}
+            checked={prefs.setupEntryEnabled !== false}
+            onChange={(event) => patch({ setupEntryEnabled: event.target.checked })}
+          />
+          <span className={styles.switchTrack} aria-hidden="true" />
+          <span className={styles.switchLabel}>
+            {prefs.setupEntryEnabled !== false ? t('settingsShowAllOn') : t('settingsShowAllOff')}
+          </span>
+        </label>
+        <div className={styles.hint}>{t('settingsSetupEntryHint')}</div>
       </div>
       <div className={styles.sectionDivider} />
       <div className={styles.sectionTitle}><InlineIcon name="panel" />{t('settingsPanelsTitle')}</div>

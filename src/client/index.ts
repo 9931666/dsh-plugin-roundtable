@@ -35,11 +35,14 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { RoundTableView, type RoundTableViewInjected } from './RoundTableView.tsx'
 import { RoundTableSettings, type RoundTableSettingsInjected } from './RoundTableSettings.tsx'
 import { RoundTablePanel, type RoundTablePanelInjected } from './RoundTablePanel.tsx'
+import { SetupOverlay, type SetupOverlayInjected } from './SetupOverlay.tsx'
+import { SetupPanel, SetupSidebarIcon, type SetupPanelInjected } from './SetupPanel.tsx'
 import { RoundTableSidebarIcon } from './icons.tsx'
 import { RoundTableStatusView } from './tool-views.tsx'
 import { withSlotBoundary } from './slot-boundary.tsx'
 import { en, NS, zh } from './locales.ts'
 import { callRpc, type RpcCaller, type RpcEnvelope } from './wire.ts'
+import { configureSetupStore } from './setup-store.ts'
 
 /**
  * Required services: the two slots registries plus locale. `connection` is NOT
@@ -70,6 +73,7 @@ type Slots = Context['slots']
 interface EntryPrefs {
   sidebarEntryEnabled?: boolean
   conversationTabEnabled?: boolean
+  setupEntryEnabled?: boolean
 }
 
 /** `roundtable:prefs-changed`：设置页保存成功后广播的 window 事件名。 */
@@ -99,6 +103,8 @@ export function apply(ctx: Context): void {
       return direct
     }
   }
+  // 设置卡共享 store 的 RPC caller（浮层/侧栏面板真正渲染后才开始轮询与心跳）。
+  configureSetupStore(rpc)
 
   // ---- Topology tab (conversation.view) --------------------------------
   const viewInjected = (): RoundTableViewInjected => ({
@@ -166,6 +172,43 @@ export function apply(ctx: Context): void {
     main?.()
   }
 
+  // ---- 会议设置入口（rc.21 M1）：侧边栏 main 面板 + 行 --------------------
+  // 与主面板相同的宿主契约：main 必须先于 sidebar.panellist 注册，注销时反序。
+  const setupInjected = (): SetupPanelInjected => ({
+    rpc,
+    t: ctx.locale.bind(NS) as (key: string) => string,
+  })
+  const setupIconInjected = (): { t: (key: string) => string } => ({
+    t: ctx.locale.bind(NS) as (key: string) => string,
+  })
+  let setupMainDisposer: (() => void) | undefined
+  let setupRowDisposer: (() => void) | undefined
+  const mountSetupEntry = (): void => {
+    if (setupRowDisposer !== undefined) return
+    setupMainDisposer = slots.inject('main', () => slots.register({
+      name: 'main',
+      key: 'roundtable-setup',
+      locale: NS,
+      inject: setupInjected,
+    }, withSlotBoundary(SetupPanel)))
+    setupRowDisposer = slots.inject('sidebar.panellist', () => slots.register({
+      name: 'sidebar.panellist',
+      id: 'roundtable-setup',
+      order: 41,
+      label: () => ctx.locale.bind(NS)('setupSidebarEntry'),
+      locale: NS,
+      inject: setupIconInjected,
+    }, withSlotBoundary(SetupSidebarIcon)))
+  }
+  const unmountSetupEntry = (): void => {
+    const row = setupRowDisposer
+    setupRowDisposer = undefined
+    row?.()
+    const main = setupMainDisposer
+    setupMainDisposer = undefined
+    main?.()
+  }
+
   // ---- Settings page (settings.section) --------------------------------
   const settingsInjected = (): RoundTableSettingsInjected => ({
     rpc,
@@ -189,6 +232,21 @@ export function apply(ctx: Context): void {
     key: 'roundtable_status',
   }, withSlotBoundary(RoundTableStatusView)))
 
+  // ---- 全局会议设置浮层（shell.overlay，root list；宿主层本身点击穿透）---
+  const overlayInjected = (): SetupOverlayInjected => ({
+    rpc,
+    t: ctx.locale.bind(NS) as (key: string) => string,
+  })
+  // 浮层不随 sidebarEntryEnabled 隐藏：它是“任何页面都能出现”的待确认卡入口；
+  // 关闭/最小化只是用户偏好，不代表取消。无 pending 时组件返回 null。
+  slots.inject('shell.overlay', () => slots.register({
+    name: 'shell.overlay',
+    id: 'roundtable-setup-overlay',
+    order: 60,
+    locale: NS,
+    inject: overlayInjected,
+  }, withSlotBoundary(SetupOverlay)))
+
   // ---- 两个入口的开关 --------------------------------------------------
   //
   // 默认先注册（读到偏好之前界面与旧版一致），读到明确的 false 再注销：
@@ -198,6 +256,8 @@ export function apply(ctx: Context): void {
     else unmountTab()
     if (prefs?.sidebarEntryEnabled !== false) mountSidebarEntry()
     else unmountSidebarEntry()
+    if (prefs?.setupEntryEnabled !== false) mountSetupEntry()
+    else unmountSetupEntry()
   }
   const loadEntryPrefs = (): void => {
     void rpc<EntryPrefs>('roundtable/prefs.get', {})
@@ -209,6 +269,7 @@ export function apply(ctx: Context): void {
   }
   mountTab()
   mountSidebarEntry()
+  mountSetupEntry()
   loadEntryPrefs()
 
   // 设置页保存成功后广播一次；注册表不在 React 树里，只能这样把"保存"接到

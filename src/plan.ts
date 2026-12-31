@@ -13,7 +13,7 @@
  * @module dsh-plugin-roundtable/plan
  */
 
-import type { SkillDelivery } from './types.ts'
+import type { MeetingAdvancedSettings, SkillDelivery } from './types.ts'
 import { formatSkillLine, type SkillSummaryLike } from './skills.ts'
 
 /** skill 的两种传递方式（D5）。单一来源：types.ts。 */
@@ -72,6 +72,8 @@ export interface MeetingDraft {
   skillDelivery: SkillDelivery
   /** 草案里的专家名单（可为空；空名单在卡片上给出可操作提示）。 */
   experts: DraftExpert[]
+  /** 单场高级设置快照（schema v3）。缺省 = 未启用/旧行为。 */
+  advanced?: MeetingAdvancedSettings
 }
 
 /** 卡片选项的两态解析结果。 */
@@ -194,6 +196,28 @@ function formatChanges(changes: readonly string[]): string {
   return `> 本次变更：\n${body}`
 }
 
+/** 高级设置的可读摘要（兜底 Markdown 卡用；三栏卡直接读 `MeetingDraft.advanced`）。 */
+export function advancedSummaryRows(advanced: MeetingAdvancedSettings | undefined): string[][] {
+  if (advanced === undefined) return []
+  const onOff = (value: boolean | undefined): string => value === true ? '开' : '关'
+  const rows: string[][] = []
+  rows.push(['工具库', advanced.tools?.enabled === true
+    ? `开（已选 ${advanced.tools.selectedIds.length} 个）`
+    : '关'])
+  rows.push(['知识库读取限额', advanced.kbGuard?.enabled === true
+    ? `开（小文件 < ${(advanced.kbGuard.smallFileBytes / 1_048_576).toFixed(2)} MiB，每个受限文件 ${advanced.kbGuard.defaultLimit} 次，信任文件夹 ${advanced.kbGuard.trustedFolders.length} 个）`
+    : '关'])
+  rows.push(['方向决策开关', onOff(advanced.directionGate)])
+  rows.push(['提示词片段 / 回答格式', advanced.prompts?.enabled === true ? '自定义' : '关（官方默认片段 + 标准回答格式）'])
+  rows.push(['路由偏好', onOff(advanced.routing?.enabled)])
+  if (advanced.redteamStyle !== undefined) {
+    rows.push(['红队风格', advanced.redteamStyle === 'emotional' ? '情绪化' : '客观陈述'])
+  }
+  rows.push(['知识库整理提醒', onOff(advanced.kbReminder)])
+  rows.push(['反馈收集', onOff(advanced.feedbackEnabled)])
+  return rows
+}
+
 /**
  * 把一份草案渲染成卡片正文（Markdown）。
  *
@@ -235,6 +259,7 @@ export function formatMeetingDraft(
   const intro = revised
     ? formatChanges(options.changes ?? [])
     : '> 以下是主持人推导的会议草案。**确认后才会真正创建会议。**'
+  const advancedRows = advancedSummaryRows(draft.advanced)
   return [
     header,
     '',
@@ -244,6 +269,9 @@ export function formatMeetingDraft(
     '',
     markdownTable(['项', '值'], settingsRows),
     '',
+    ...(advancedRows.length === 0
+      ? []
+      : ['## 高级设置', '', markdownTable(['项', '值'], advancedRows), '']),
     '## 专家名单',
     '',
     roster,

@@ -78,6 +78,8 @@ export interface MeetingNode {
    *  失败时写入，下一次成功产出时清除 —— 让"这位专家到底跑起来了没有"在
    *  `roundtable_status` 里直接可见，而不是只留一个 removed 墓碑。 */
   lastError?: string
+  /** schema v3：显式切换模型的留痕（路由偏好模块写入）。 */
+  routeHistory?: RouteChange[]
 }
 
 /** One directed channel between two participants. */
@@ -198,6 +200,76 @@ export interface MeetingBudget {
    * 此刻没有可测的 live 子会话。
    */
   usedTokensReal?: number
+}
+
+/** 单场高级设置快照（schema v3）。全部可选：缺失 = 未启用或沿用旧行为。
+ *
+ *  这些值来自「主要设置」的默认值，并允许在三栏设置卡里按本场覆盖；
+ *  `roundtable_create(plan_id)` 会原样冻结到 `Meeting.advanced`。 */
+export interface MeetingAdvancedSettings {
+  /** 工具库（M2）：默认关，selectedIds 为空。 */
+  tools?: {
+    enabled: boolean
+    selectedIds: string[]
+    /** 逐专家覆盖；缺省 = 主持人/所有专家共享 selectedIds。 */
+    perExpert?: Record<string, string[]>
+  }
+  /** 方向决策开关（M3）：默认开。只拦 direction 类请示。 */
+  directionGate?: boolean
+  /** 知识库读取限额（M6）：默认关。 */
+  kbGuard?: {
+    enabled: boolean
+    smallFileBytes: number
+    defaultLimit: number
+    /** 相对知识库路径的文件夹（递归信任）。 */
+    trustedFolders: string[]
+  }
+  /** 提示词片段/回答格式（M4）：默认关。 */
+  prompts?: {
+    enabled: boolean
+    answerFormat?: string
+    fragmentIds?: string[]
+    charterFragmentIds?: string[]
+    /** 逐专家覆盖的片段选择。 */
+    perExpert?: Record<string, string[]>
+  }
+  /** 路由偏好（M5）：默认关（手动路由工具始终可用）。 */
+  routing?: { enabled: boolean }
+  /** 红队评审风格（M4）：默认客观陈述。 */
+  redteamStyle?: 'objective' | 'emotional'
+  /** 知识库整理提醒（M6）：默认开。 */
+  kbReminder?: boolean
+  /** 反馈收集（E1/E4）：默认沿用全局 feedbackEnabled。 */
+  feedbackEnabled?: boolean
+}
+
+/** schema v3：会议创建时冻结的提示词选择与合成文本（M4 填充）。 */
+export interface PromptSnapshot {
+  answerFormat?: string
+  fragmentIds?: string[]
+  charterFragmentIds?: string[]
+  redteamStyle?: 'objective' | 'emotional'
+  perExpert?: Record<string, string[]>
+  /** 合成后的完整提示词（不可取消的硬基线始终包含在内）。 */
+  text: string
+  frozenAt: number
+}
+
+/** 一次显式模型切换记录（schema v3，路由偏好模块写入）。 */
+export interface RouteChange {
+  ts: number
+  from?: {
+    provider?: string
+    model?: string
+    reasoningEffort?: string
+  }
+  to: {
+    provider: string
+    model: string
+    reasoningEffort?: string
+  }
+  reason?: string
+  ruleTag?: string
 }
 
 /**
@@ -344,6 +416,10 @@ export interface Meeting {
   skills?: string[]
   /** skill 传递方式（创建时固化）：relay=主持人中转；direct=专家自行调用。 */
   skillDelivery?: SkillDelivery
+  /** schema v3：单场高级设置快照（工具库/方向开关/KB 限额/提示词/路由/红队/KB 提醒/反馈）。 */
+  advanced?: MeetingAdvancedSettings
+  /** schema v3：创建时冻结的提示词生效版本（旧会议缺失 = 走旧的 nodePersona 路径）。 */
+  promptSnapshot?: PromptSnapshot
   status: MeetingStatus
   createdAt: number
   updatedAt: number

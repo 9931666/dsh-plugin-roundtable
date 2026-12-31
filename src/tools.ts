@@ -13,10 +13,11 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { Meeting, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
+import type { Meeting, MeetingAdvancedSettings, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
 import { ACTIVE_NODE_STATUSES, AGGREGATOR_KEY, CAPTAIN_KEY } from './types.ts'
 import {
   adjudicateClaim,
@@ -66,6 +67,8 @@ import { listInvocableSkills, type SkillSummaryLike } from './skills.ts'
 import { routeDenial } from './routing.ts'
 import { adjudicationRefusal } from './authority.ts'
 import { buildDecisionBrief, renderDecisionBrief } from './decision-brief.ts'
+import { kbHasIndex, type PlanDecision, type PlanSessionService } from './plan-session.ts'
+import { defaultMeetingDefaults, meetingDefaultsFromAdvanced, sanitizeAdvancedSettings } from './preferences.ts'
 
 /** Resolved plugin config consumed by the tools. */
 export interface ToolsConfig {
@@ -87,6 +90,10 @@ export interface ToolsConfig {
   getPlannedDefaults?: () => PlannedDefaults
   /** 观点拆分 LLM 路由（V0.2.2）：collect_review 时把发言拆成独立观点。 */
   reviewSplit?: { provider: string; model: string; maxOpinions: number }
+  /** rc.21 M1：待确认草案服务（浏览器三栏卡 + plan_id 取用）。 */
+  plans?: PlanSessionService
+  /** rc.21 M1：主要设置里的高级默认值（实时读取）。 */
+  getAdvancedDefaults?: () => MeetingAdvancedSettings
 }
 
 /** Resolved defaults for one meeting's settings card (R1). */
@@ -438,6 +445,14 @@ function plannedDefaults(config: ToolsConfig, args: Record<string, unknown>): Pl
   }
 }
 
+/** 高级设置：显式传入的 advanced 叠在主要设置默认值之上。 */
+function plannedAdvanced(config: ToolsConfig, args: Record<string, unknown>): MeetingAdvancedSettings {
+  const base = config.getAdvancedDefaults?.()
+    ?? sanitizeAdvancedSettings({}, defaultMeetingDefaults())
+  if (args.advanced === undefined) return base
+  return sanitizeAdvancedSettings(args.advanced, meetingDefaultsFromAdvanced(base))
+}
+
 /** 渲染一张设置卡片的正文（放 `AskUserQuestionItem.detail`）。
  *  渲染规则集中在 plan.ts，这里只做"加上当前可选 skill 清单"的转接。 */
 function renderPlanCard(
@@ -453,14 +468,58 @@ function renderPlanCard(
   })
 }
 
+/** 把一份会议草案整理成 `roundtable_plan_meeting` 的规范输出。 */
+function planOutput(
+  draft: MeetingDraft,
+  decision: string,
+  planId: string,
+  note: string,
+): {
+  decision: string
+  plan_id: string
+  user_note: string
+  name: string
+  goal: string
+  mode: string
+  max_rounds: number
+  max_tokens: number
+  kb_path: string
+  skills: string[]
+  skill_delivery: SkillDelivery
+  advanced: Record<string, JsonValue>
+  experts: { key: string; role: string; provider: string; model: string; prompt: string }[]
+} {
+  return {
+    decision,
+    plan_id: planId,
+    user_note: note,
+    name: draft.name,
+    goal: draft.goal,
+    mode: draft.mode,
+    max_rounds: draft.maxRounds,
+    max_tokens: draft.maxTokens,
+    kb_path: draft.kbPath,
+    skills: draft.skills,
+    skill_delivery: draft.skillDelivery,
+    advanced: (draft.advanced ?? sanitizeAdvancedSettings({}, defaultMeetingDefaults())) as unknown as Record<string, JsonValue>,
+    experts: draft.experts.map((expert) => ({
+      key: expert.key,
+      role: expert.role ?? '',
+      provider: expert.provider ?? '',
+      model: expert.model ?? '',
+      prompt: expert.prompt ?? '',
+    })),
+  }
+}
+
 /** Register every `roundtable_*` tool into the shared tools registry. */
 export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void {
   ctx.tools.register(defineTool({
     name: 'roundtable_create',
-    description: 'Create a new RoundTable meeting: you (the calling agent) become the captain (主持人). A captain leads one active meeting at a time. Preferred flow (v0.2.31): call roundtable_plan_meeting first, let the user confirm the draft card, then create the meeting with exactly the confirmed values (name/goal/mode/max_rounds/max_tokens/kb_path/skills/skill_delivery). Pass each confirmed expert\'s `prompt` (if any) to roundtable_add_node. Choose the collaboration mode: "orchestrated" means you decide who speaks and relay everything; "egalitarian" means experts message each other directly (a budget of max rounds/tokens then mutes the meeting — 闭麦).',
+    description: 'Create a new RoundTable meeting: you (the calling agent) become the captain (主持人). One active meeting per captain. Preferred flow: call roundtable_plan_meeting first, then pass its plan_id here (confirmed values win over other arguments; with plan_id only plan_id is needed). Without plan_id pass the confirmed values (name/goal/mode/max_rounds/max_tokens/kb_path/skills/skill_delivery). Pass each confirmed expert\'s `prompt` to roundtable_add_node. Mode: "orchestrated" = you relay everything; "egalitarian" = experts message each other directly (max rounds/tokens then mute); "redteam" = adversarial review.',
     parameters: {
-      name: { type: 'string', required: true, description: 'Name for the new meeting (used as its stable id).' },
-      goal: { type: 'string', required: true, description: 'Meeting background and core goal (charter section one) — the ultimate deliverable.' },
+      name: { type: 'string', description: 'Name for the new meeting (used as its stable id); required without plan_id.' },
+      goal: { type: 'string', description: 'Meeting background and core goal (charter section one); required without plan_id.' },
       mode: {
         type: 'string',
         enum: ['orchestrated', 'egalitarian', 'redteam'],
@@ -479,6 +538,8 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         enum: ['relay', 'direct'],
         description: 'skill 传递方式：relay=主持人中转（默认）；direct=专家自行用 skill 工具调用。',
       },
+      plan_id: { type: 'string', description: '已确认设置卡 plan_id；确认值优先且一次性消费。' },
+      advanced: { type: 'object', additionalProperties: true, description: '单场高级设置；有 plan_id 时忽略。' },
     },
     output: {
       schema: {
@@ -504,19 +565,30 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const captain = requireCaptain(exec)
       const workspace = workspaceOf(captain)
       const stateRoot = stateRootOf(workspace, config.stateDir)
-      const meetingName = String(args.name ?? '').trim()
-      if (meetingName === '') throw new Error('meeting name must not be empty')
-      const meetingId = sanitizeKey(meetingName)
       // R1 第 3 条：缺省值必须与设置页一致（显式传入 > 设置页偏好 > Config）。
       // 主持人跳过设置卡片直接建会时，预算同样要落在设置页的值上。
       const defaults = plannedDefaults(config, args as Record<string, unknown>)
-      const mode = defaults.mode
+      const planId = typeof args.plan_id === 'string' ? args.plan_id.trim() : ''
+      let confirmedPlan: { planId: string; draft: MeetingDraft } | undefined
+      if (planId !== '') {
+        if (config.plans === undefined) throw new Error('plan_id was provided but the plan session service is unavailable')
+        const checked = config.plans.peekConfirmed(planId, captain.id, workspace)
+        if (!checked.ok) throw new Error(checked.error)
+        confirmedPlan = { planId, draft: checked.plan.draft }
+      }
+      const effective = confirmedPlan?.draft
+      const meetingName = String(effective?.name ?? args.name ?? '').trim()
+      if (meetingName === '') throw new Error('meeting name must not be empty')
+      const meetingId = sanitizeKey(meetingName)
+      const mode = effective?.mode ?? defaults.mode
       // 用户确认过的 skill 清单优先；未给（或给空）则回退到设置页的默认传递方式。
-      const requestedSkills = normalizeSkillNames(args.skills)
-      const skillDelivery = defaults.skillDelivery
-      const kbPath = typeof args.kb_path === 'string' ? args.kb_path.trim() : ''
-      const maxRounds = defaults.maxRounds
-      const maxTokens = defaults.maxTokens
+      const requestedSkills = effective?.skills ?? normalizeSkillNames(args.skills)
+      const skillDelivery = effective?.skillDelivery ?? defaults.skillDelivery
+      const kbPath = effective?.kbPath ?? (typeof args.kb_path === 'string' ? args.kb_path.trim() : '')
+      const maxRounds = effective?.maxRounds ?? defaults.maxRounds
+      const maxTokens = effective?.maxTokens ?? defaults.maxTokens
+      const goal = effective?.goal ?? String(args.goal ?? '')
+      const advanced = effective?.advanced ?? plannedAdvanced(config, args as Record<string, unknown>)
       // 锁顺序（全仓唯一一处嵌套锁，见 withCaptainMeetingLock 的注释）：
       //   captain 锁 → meeting 锁。
       // 别处一律只取一把；将来若确实需要嵌套，必须沿用这个方向，否则进程内
@@ -535,11 +607,19 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           // 否则新会议会原样继承上一场的发言与评审结论——用户可能对着另一个
           // 议题的方案点「支持 / 驳回」。writeMeeting 随后会重建目录。
           if (existing !== undefined) await resetMeetingDirectory(stateRoot, meetingId)
+          // plan_id 是确认结果的唯一凭据：在真正写盘前消费，确保同一张确认卡
+          // 不能被重复用来建出两场会议（AI 重试也不会悄悄复制）。
+          if (confirmedPlan !== undefined) {
+            const consumed = config.plans?.consumeConfirmed(confirmedPlan.planId, captain.id, workspace)
+            if (consumed === undefined || !consumed.ok) {
+              throw new Error(consumed?.error ?? 'plan session service unavailable')
+            }
+          }
           const now = Date.now()
           const meeting: Meeting = {
             id: meetingId,
             name: meetingName,
-            goal: String(args.goal ?? ''),
+            goal,
             mode,
             captainSessionId: captain.id,
             charter: '',
@@ -556,6 +636,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
             ...(kbPath === '' ? {} : { kbPath }),
             ...(requestedSkills.length === 0 ? {} : { skills: requestedSkills }),
             skillDelivery,
+            ...(advanced === undefined ? {} : { advanced }),
             status: 'active',
             createdAt: now,
             updatedAt: now,
@@ -579,7 +660,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
 
   ctx.tools.register(defineTool({
     name: 'roundtable_plan_meeting',
-    description: 'Show the human a MEETING SETTINGS CARD before creating anything (R1). This tool does NOT create a meeting: it composes a readable draft (two Markdown tables: meeting settings + expert roster) from the user\'s request plus your plugin defaults, then BLOCKS until the user confirms. Returns decision="approved" plus the confirmed plan to pass to roundtable_create, or decision="revise" with the user\'s own words — update the draft and call this tool again (the card is shown again, revised=true). When re-confirming with revised=true, list every change you made in `changes` (an empty list is shown honestly as "未标注"). `experts[].prompt` only narrows that expert\'s focus; it must never relax the charter red lines. Call it for EVERY meeting, even a single-expert one.',
+    description: 'Show the human a MEETING SETTINGS CARD before creating anything (R1). Does NOT create a meeting: composes a draft from the request plus plugin defaults and BLOCKS until confirmed. Web GUI uses a three-column card (left edits; roster and goal read-only); without a Web client it falls back to a Markdown userQuestions card. Returns decision="approved" plus plan_id — pass plan_id to roundtable_create. decision="revise" carries the user\'s words — update the draft and call again (revised=true, list changes; empty shows "未标注"). `experts[].prompt` only narrows focus and never relaxes red lines. Round-trip the returned `advanced` unless advanced settings changed. Call for EVERY meeting.',
     parameters: {
       name: { type: 'string', required: true, description: '草案里的会议名称（也是会议 id 的来源）。' },
       goal: { type: 'string', required: true, description: '会议背景与核心目标（总纲第一节）。' },
@@ -610,6 +691,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       skills: { type: 'array', items: { type: 'string' }, description: '选中 skill 的名称清单（可空）。' },
       skill_delivery: { type: 'string', enum: ['relay', 'direct'], description: 'skill 传递方式；缺省用设置页默认值。' },
       revised: { type: 'boolean', description: '本次是"用户要求修改后"的再次确认（卡片会标注已按意见更新）。' },
+      advanced: { type: 'object', additionalProperties: true, description: '原样传回上次的 advanced；缺省读主要设置。' },
     },
     output: {
       schema: {
@@ -617,6 +699,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         additionalProperties: false,
         properties: {
           decision: { type: 'string', required: true },
+          plan_id: { type: 'string', required: true },
           user_note: { type: 'string', required: true },
           name: { type: 'string', required: true },
           goal: { type: 'string', required: true },
@@ -626,6 +709,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           kb_path: { type: 'string', required: true },
           skills: { type: 'array', required: true, items: { type: 'string' } },
           skill_delivery: { type: 'string', required: true },
+          advanced: { type: 'object', additionalProperties: true, required: true },
           experts: {
             type: 'array',
             required: true,
@@ -646,10 +730,14 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       render: (_args, value) => [{
         type: 'text',
         text: value.decision === 'approved'
-          ? `用户已确认会议设置：创建 "${value.name}"（${value.mode}，${value.max_rounds} 轮 / ${value.max_tokens} tokens，kb ${value.kb_path === '' ? '未设置' : value.kb_path}，skills ${value.skills.length === 0 ? '未选' : value.skills.join(', ')}，skill 传递 ${value.skill_delivery}，专家 ${value.experts.length} 位）。请用 roundtable_create 按这些值创建会议，然后逐个 roundtable_add_node（每位专家的 prompt 原样传给 add_node 的 prompt）。`
+          ? (value.plan_id === ''
+            ? `用户已确认会议设置：创建 "${value.name}"（${value.mode}，${value.max_rounds} 轮 / ${value.max_tokens} tokens，kb ${value.kb_path === '' ? '未设置' : value.kb_path}，skills ${value.skills.length === 0 ? '未选' : value.skills.join(', ')}，skill 传递 ${value.skill_delivery}，专家 ${value.experts.length} 位）。请用 roundtable_create 按这些值创建会议（advanced 原样传回），然后逐个 roundtable_add_node（每位专家的 prompt 原样传给 add_node 的 prompt）。`
+            : `用户已确认会议设置：创建 "${value.name}"（${value.mode}，${value.max_rounds} 轮 / ${value.max_tokens} tokens，kb ${value.kb_path === '' ? '未设置' : value.kb_path}，skills ${value.skills.length === 0 ? '未选' : value.skills.join(', ')}，skill 传递 ${value.skill_delivery}，专家 ${value.experts.length} 位）。请用 roundtable_create 传入 plan_id="${value.plan_id}" 创建会议（确认值以 plan_id 为准），然后逐个 roundtable_add_node（每位专家的 prompt 原样传给 add_node 的 prompt）。`)
           : value.decision === 'revise'
-            ? `用户要求修改：${value.user_note}\n请据此更新草案（保持未改动的项原样），并用 changes 逐条写明改动，再次调用 roundtable_plan_meeting 让用户确认；确认前不要创建会议。`
-            : `设置卡片未能取得用户答复（userQuestions 服务不可用或被中止）${value.user_note === '' ? '' : `：${value.user_note}`}。请把草案内容用文字告知用户，取得明确同意后再调用 roundtable_create。`,
+            ? `用户要求修改：${value.user_note}\n请据此更新草案（保持未改动的项原样；本次返回的 advanced 原样传回），并用 changes 逐条写明改动，再次调用 roundtable_plan_meeting 让用户确认；确认前不要创建会议。`
+            : value.decision === 'cancelled'
+              ? `用户取消了本次会议设置${value.user_note === '' ? '' : `：${value.user_note}`}。不要创建会议；如仍需开会，请重新发起设置卡。`
+              : `设置卡片未能取得用户答复（userQuestions 服务不可用或被中止）${value.user_note === '' ? '' : `：${value.user_note}`}。请把草案内容用文字告知用户，取得明确同意后再调用 roundtable_create。`,
       }],
     },
     async execute(args, exec) {
@@ -661,6 +749,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const kbPath = typeof args.kb_path === 'string' ? args.kb_path.trim() : ''
       const skills = normalizeSkillNames(args.skills)
       const changes = normalizeChanges(args.changes)
+      const advanced = plannedAdvanced(config, args as Record<string, unknown>)
       const experts = Array.isArray(args.experts)
         ? (args.experts as unknown[]).flatMap((raw) => {
             const entry = raw as { key?: unknown; role?: unknown; provider?: unknown; model?: unknown; prompt?: unknown }
@@ -684,24 +773,35 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         kbPath,
         skills,
         skillDelivery: defaults.skillDelivery,
+        advanced,
         experts,
       }
-      // 确认后的专家名单原样回传：主持人据此逐个 add_node，不必再自己重排。
-      // 统一成字符串（空 = 未给），避免 undefined 在输出 JSON 里忽有忽无。
-      const expertOutput = experts.map((expert) => ({
-        key: expert.key,
-        role: expert.role ?? '',
-        provider: expert.provider ?? '',
-        model: expert.model ?? '',
-        prompt: expert.prompt ?? '',
-      }))
       // 清单读取失败一律降级为空（skills.ts 内部已兜底）。
       const available = await listInvocableSkills(ctx, workspace, exec.signal)
+      // 专家没写路由时卡片显示「继承主持人」；把主持人实际路由带上，用户才看得到继承的是什么。
+      const inheritedRoute = { provider: captain.options.provider, model: captain.options.model }
+      const plans = config.plans
+      if (plans !== undefined && plans.isWebClientAlive()) {
+        const kbIndex = kbPath === '' ? undefined : await kbHasIndex(kbPath, workspace)
+        const result: PlanDecision = await plans.create({
+          captainSessionId: captain.id,
+          workspace,
+          draft,
+          revised: args.revised === true,
+          changes,
+          availableSkills: available.map((skill) => ({ name: skill.name, description: skill.description })),
+          inheritedRoute,
+          ...(kbIndex === undefined ? {} : { kbHasIndex: kbIndex }),
+        }, exec.signal)
+        if (result.kind === 'approved') return planOutput(result.draft, 'approved', result.planId, '')
+        if (result.kind === 'revise') return planOutput(result.draft, 'revise', '', result.note)
+        if (result.kind === 'cancelled') return planOutput(draft, 'cancelled', '', result.note)
+        return planOutput(draft, 'unavailable', '', result.note)
+      }
       const detail = renderPlanCard(draft, available, {
         revised: args.revised === true,
         changes,
-        // 专家没写路由时卡片显示「继承主持人」；把主持人实际路由带上，用户才看得到继承的是什么。
-        inheritedRoute: { provider: captain.options.provider, model: captain.options.model },
+        inheritedRoute,
       })
 
       const userQuestions = ctx.get('userQuestions') as
@@ -720,19 +820,12 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
             }): Promise<{ answers: AskUserQuestionAnswerItemLike[] }>
           }
         | undefined
-      const fallback = {
-        decision: 'unavailable',
-        user_note: userQuestions === undefined ? 'the userQuestions service is not mounted in this composition' : '',
-        name: draft.name,
-        goal: draft.goal,
-        mode: draft.mode,
-        max_rounds: draft.maxRounds,
-        max_tokens: draft.maxTokens,
-        kb_path: draft.kbPath,
-        skills: draft.skills,
-        skill_delivery: draft.skillDelivery,
-        experts: expertOutput,
-      }
+      const fallback = planOutput(
+        draft,
+        'unavailable',
+        '',
+        userQuestions === undefined ? 'the userQuestions service is not mounted in this composition' : '',
+      )
       if (userQuestions === undefined) return fallback
 
       const questionId = randomUUID()
@@ -755,23 +848,16 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           signal: exec.signal,
         })
       } catch (error: unknown) {
-        return { ...fallback, decision: 'unavailable', user_note: `设置卡片不可用：${(error as Error).message}` }
+        return planOutput(draft, 'unavailable', '', `设置卡片不可用：${(error as Error).message}`)
       }
       const item = answer.answers.find((candidate) => candidate.id === questionId)
       const confirmation = resolvePlanConfirmation(item)
-      return {
-        decision: confirmation.kind,
-        user_note: confirmation.kind === 'revise' || confirmation.kind === 'unavailable' ? confirmation.note : '',
-        name: draft.name,
-        goal: draft.goal,
-        mode: draft.mode,
-        max_rounds: draft.maxRounds,
-        max_tokens: draft.maxTokens,
-        kb_path: draft.kbPath,
-        skills: draft.skills,
-        skill_delivery: draft.skillDelivery,
-        experts: expertOutput,
-      }
+      return planOutput(
+        draft,
+        confirmation.kind,
+        '',
+        confirmation.kind === 'revise' || confirmation.kind === 'unavailable' ? confirmation.note : '',
+      )
     },
   }))
 

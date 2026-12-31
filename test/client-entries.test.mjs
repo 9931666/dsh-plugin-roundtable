@@ -132,10 +132,22 @@ function stubFetch(getPrefs) {
   return () => { globalThis.fetch = saved }
 }
 
-test('默认四个入口都在，且 main 先于 sidebar.panellist 注册', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
+function hasMain(registered, key) {
+  return registered.some((row) => row.entry.name === 'main' && row.entry.key === key)
+}
+
+function hasRow(registered, id) {
+  return registered.some((row) => row.entry.name === 'sidebar.panellist' && row.entry.id === id)
+}
+
+test('默认入口：旧四入口 + 全局浮层 + 会议设置入口，且 main 先于对应 sidebar 行', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
   const { exports } = loadClientBundle()
   const { registered, ctx } = fakeCtx()
-  const restoreFetch = stubFetch(() => ({ sidebarEntryEnabled: true, conversationTabEnabled: true }))
+  const restoreFetch = stubFetch(() => ({
+    sidebarEntryEnabled: true,
+    conversationTabEnabled: true,
+    setupEntryEnabled: true,
+  }))
   try {
     exports.apply(ctx)
     await settle()
@@ -144,78 +156,113 @@ test('默认四个入口都在，且 main 先于 sidebar.panellist 注册', { sk
   }
 
   const list = names(registered)
-  for (const key of ['conversation.view', 'main', 'sidebar.panellist', 'settings.section']) {
+  for (const key of ['conversation.view', 'main', 'sidebar.panellist', 'settings.section', 'shell.overlay']) {
     assert.ok(list.includes(key), `没有注册 ${key}（当前：${list.join(', ')}）`)
   }
-  assert.ok(list.indexOf('main') < list.indexOf('sidebar.panellist'),
-    'main 必须早于 sidebar.panellist 注册：宿主点行时 selectPanel 找不到面板会抛错')
+  assert.ok(hasMain(registered, 'roundtable'), '缺少 key=roundtable 的 main 面板')
+  assert.ok(hasRow(registered, 'roundtable'), '缺少 id=roundtable 的侧边栏行')
+  assert.ok(hasMain(registered, 'roundtable-setup'), '缺少 key=roundtable-setup 的会议设置主面板')
+  assert.ok(hasRow(registered, 'roundtable-setup'), '缺少 id=roundtable-setup 的侧边栏行')
 
-  const row = registered.find((item) => item.entry.name === 'sidebar.panellist')
-  assert.equal(row.entry.id, 'roundtable')
+  // 每个 list id 对应的 main 必须先注册：宿主点行时 selectPanel 找不到面板会抛错。
+  for (const key of ['roundtable', 'roundtable-setup']) {
+    const mainIndex = registered.findIndex((row) => row.entry.name === 'main' && row.entry.key === key)
+    const rowIndex = registered.findIndex((row) => row.entry.name === 'sidebar.panellist' && row.entry.id === key)
+    assert.ok(mainIndex >= 0 && rowIndex >= 0 && mainIndex < rowIndex, `${key}: main 必须先于 sidebar 行注册`)
+  }
+
+  const row = registered.find((item) => item.entry.name === 'sidebar.panellist' && item.entry.id === 'roundtable')
   assert.equal(row.entry.order, 40)
   assert.equal(row.entry.label(), 'roundtable:sidebarEntry')
-  assert.deepEqual(row.entry.inject, undefined, '图标行不需要 inject face（宿主只传 size/active）')
+  assert.deepEqual(row.entry.inject, undefined, '旧圆桌图标行不需要 inject face（宿主只传 size/active）')
 
-  const panel = registered.find((item) => item.entry.name === 'main')
-  assert.equal(panel.entry.key, 'roundtable', 'main 的 key 必须与侧边栏 id 相同')
+  const setupRow = registered.find((item) => item.entry.name === 'sidebar.panellist' && item.entry.id === 'roundtable-setup')
+  assert.equal(setupRow.entry.order, 41)
+  assert.equal(setupRow.entry.label(), 'roundtable:setupSidebarEntry')
+  assert.equal(typeof setupRow.entry.inject().t, 'function', '会议设置图标需要 t 来标注待确认圆点')
+
+  const panel = registered.find((item) => item.entry.name === 'main' && item.entry.key === 'roundtable')
   const face = panel.entry.inject()
   assert.equal(typeof face.rpc, 'function')
   assert.equal(typeof face.t, 'function')
+  const setupPanel = registered.find((item) => item.entry.name === 'main' && item.entry.key === 'roundtable-setup')
+  const setupFace = setupPanel.entry.inject()
+  assert.equal(typeof setupFace.rpc, 'function')
+  assert.equal(typeof setupFace.t, 'function')
+
+  const overlay = registered.find((item) => item.entry.name === 'shell.overlay')
+  assert.equal(overlay.entry.id, 'roundtable-setup-overlay')
+  assert.equal(typeof overlay.entry.inject().rpc, 'function')
 })
 
-test('广播 prefs-changed：两个入口注销后能再注册回来（幂等）', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
+test('广播 prefs-changed：入口注销后能再注册回来（幂等），全局浮层始终保留', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
   const { exports, window } = loadClientBundle()
   const { registered, ctx } = fakeCtx()
-  let prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true }
+  let prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true, setupEntryEnabled: true }
   const restoreFetch = stubFetch(() => prefs)
   try {
     exports.apply(ctx)
     await settle()
     assert.ok(names(registered).includes('conversation.view'))
 
-    // 全关：标签页 + 侧边栏行 + 主面板一起消失，设置页不受影响。
-    prefs = { sidebarEntryEnabled: false, conversationTabEnabled: false }
+    // 全关：标签页 + 两个侧边栏入口一起消失；设置页、工具视图与全局浮层仍在。
+    prefs = { sidebarEntryEnabled: false, conversationTabEnabled: false, setupEntryEnabled: false }
     window.dispatch('roundtable:prefs-changed')
     await settle()
-    assert.deepEqual(names(registered).sort(), ['settings.section', 'tool.call.toolview'])
+    assert.deepEqual(names(registered).sort(), ['settings.section', 'shell.overlay', 'tool.call.toolview'])
 
     // 全开：能重新注册回来，且没有重复条目。
-    prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true }
+    prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true, setupEntryEnabled: true }
     window.dispatch('roundtable:prefs-changed')
     await settle()
     assert.deepEqual(
       names(registered).sort(),
-      ['conversation.view', 'main', 'settings.section', 'sidebar.panellist', 'tool.call.toolview'],
+      [
+        'conversation.view', 'main', 'main', 'settings.section', 'shell.overlay',
+        'sidebar.panellist', 'sidebar.panellist', 'tool.call.toolview',
+      ],
     )
   } finally {
     restoreFetch()
   }
 })
 
-test('两个开关互相独立：只关标签页时侧边栏入口仍在', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
+test('入口开关互相独立：关标签页不影响侧栏；关旧侧栏不影响会议设置入口', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
   const { exports, window } = loadClientBundle()
   const { registered, ctx } = fakeCtx()
-  let prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true }
+  let prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true, setupEntryEnabled: true }
   const restoreFetch = stubFetch(() => prefs)
   try {
     exports.apply(ctx)
     await settle()
 
-    prefs = { sidebarEntryEnabled: true, conversationTabEnabled: false }
+    prefs = { sidebarEntryEnabled: true, conversationTabEnabled: false, setupEntryEnabled: true }
     window.dispatch('roundtable:prefs-changed')
     await settle()
     const list = names(registered)
     assert.ok(!list.includes('conversation.view'), '关掉 conversationTabEnabled 后标签页仍在注册')
-    assert.ok(list.includes('sidebar.panellist'))
-    assert.ok(list.includes('main'))
+    assert.ok(hasRow(registered, 'roundtable'))
+    assert.ok(hasRow(registered, 'roundtable-setup'))
+    assert.ok(hasMain(registered, 'roundtable'))
+    assert.ok(hasMain(registered, 'roundtable-setup'))
 
-    prefs = { sidebarEntryEnabled: false, conversationTabEnabled: true }
+    prefs = { sidebarEntryEnabled: false, conversationTabEnabled: true, setupEntryEnabled: true }
     window.dispatch('roundtable:prefs-changed')
     await settle()
-    const next = names(registered)
-    assert.ok(next.includes('conversation.view'), '关掉 sidebarEntryEnabled 不该影响标签页')
-    assert.ok(!next.includes('sidebar.panellist'))
-    assert.ok(!next.includes('main'), '主面板必须跟着侧边栏入口一起注销')
+    assert.ok(names(registered).includes('conversation.view'), '关掉 sidebarEntryEnabled 不该影响标签页')
+    assert.ok(!hasMain(registered, 'roundtable'), '旧圆桌主面板应跟着 sidebarEntryEnabled 注销')
+    assert.ok(!hasRow(registered, 'roundtable'), '旧圆桌侧栏行应跟着 sidebarEntryEnabled 注销')
+    assert.ok(hasMain(registered, 'roundtable-setup'), 'setupEntryEnabled=true 时会议设置入口不跟着旧侧栏开关消失')
+    assert.ok(hasRow(registered, 'roundtable-setup'))
+
+    prefs = { sidebarEntryEnabled: true, conversationTabEnabled: true, setupEntryEnabled: false }
+    window.dispatch('roundtable:prefs-changed')
+    await settle()
+    assert.ok(!hasMain(registered, 'roundtable-setup'), 'setupEntryEnabled=false 应注销会议设置主面板')
+    assert.ok(!hasRow(registered, 'roundtable-setup'), 'setupEntryEnabled=false 应注销会议设置侧栏行')
+    assert.ok(hasMain(registered, 'roundtable'))
+    assert.ok(hasRow(registered, 'roundtable'))
+    assert.ok(names(registered).includes('shell.overlay'), '全局浮层不随侧栏入口开关注销')
   } finally {
     restoreFetch()
   }

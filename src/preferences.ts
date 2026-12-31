@@ -34,7 +34,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { RolePreset, RoleSquad, RoleSquadMember } from './types.ts'
+import type { MeetingAdvancedSettings, RolePreset, RoleSquad, RoleSquadMember } from './types.ts'
 import { writeTextAtomic } from './state.ts'
 
 /* ------------------------------------------------------------------ *
@@ -90,10 +90,40 @@ export interface RoundTablePreferences {
   readonly sidebarEntryEnabled: boolean
   /** 会话标签页入口（默认 true）：对话页顶部「圆桌会议」标签页。 */
   readonly conversationTabEnabled: boolean
+  /** M1：侧边栏「会议设置」入口（默认 true）：待确认三栏卡 / 最近确认设置。 */
+  readonly setupEntryEnabled: boolean
+  /** M1：高级设置的全局默认值（单场卡可覆盖；保存为默认时写回这里）。 */
+  readonly meetingDefaults: MeetingDefaults
   /** B3：用户自建角色预设（全局偏好；不预置任何内置角色）。 */
   readonly rolePresets: RolePreset[]
   /** B3+：用户自建阵容预设（一次套用多位专家；同样不预置）。 */
   readonly squads: RoleSquad[]
+}
+
+/** 高级设置的全局默认值（会议无关）。单场卡里的覆盖值写到 `Meeting.advanced`。 */
+export interface MeetingDefaults {
+  tools: { enabled: boolean; selectedIds: string[] }
+  directionGate: boolean
+  kbGuard: { enabled: boolean; smallFileBytes: number; defaultLimit: number; trustedFolders: string[] }
+  prompts: { enabled: boolean; answerFormat?: string; fragmentIds?: string[]; charterFragmentIds?: string[] }
+  routing: { enabled: boolean }
+  redteamStyle: 'objective' | 'emotional'
+  kbReminder: boolean
+  feedbackEnabled: boolean
+}
+
+/** 默认高级设置：严格对应 v2 §0.3 的初始默认值。 */
+export function defaultMeetingDefaults(feedbackEnabled = true): MeetingDefaults {
+  return {
+    tools: { enabled: false, selectedIds: [] },
+    directionGate: true,
+    kbGuard: { enabled: false, smallFileBytes: 1_048_576, defaultLimit: 5, trustedFolders: [] },
+    prompts: { enabled: false, answerFormat: 'standard', fragmentIds: [], charterFragmentIds: [] },
+    routing: { enabled: false },
+    redteamStyle: 'objective',
+    kbReminder: true,
+    feedbackEnabled,
+  }
 }
 
 /** 没有任何持久化数据时的偏好。`defaultMode` 由调用方按插件 Config 覆盖。 */
@@ -112,9 +142,189 @@ export function defaultPreferences(defaultMode: RoundTablePreferences['defaultMo
     // 两个入口默认都开：老用户升级后界面不减能力，想收窄的自己去设置页关。
     sidebarEntryEnabled: true,
     conversationTabEnabled: true,
+    setupEntryEnabled: true,
+    meetingDefaults: defaultMeetingDefaults(),
     rolePresets: [],
     squads: [],
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * 2.1 高级设置默认值净化（客户端卡片、偏好文件与 plan-session 共用）
+ * ------------------------------------------------------------------ */
+
+/** 任意值 → 非空字符串清单（去重、截断、限制条数）。 */
+function sanitizeStringList(value: unknown, mode: 'id' | 'folder', max = 200): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value) {
+    if (out.length >= max) break
+    if (typeof item !== 'string') continue
+    let text = item.trim()
+    if (text === '') continue
+    if (mode === 'folder') {
+      // 信任文件夹只接受相对知识库根的路径，避免把整盘或父目录写进默认值。
+      text = text.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/+$/, '')
+      if (text === '' || text.startsWith('/') || /^[a-zA-Z]:/.test(text)) continue
+      if (text.split('/').some((part) => part === '..')) continue
+    }
+    if (out.includes(text)) continue
+    out.push(text.slice(0, 256))
+  }
+  return out
+}
+
+/** 逐专家覆盖：{ expertKey: [id...] }（空 key / 空数组丢弃）。 */
+function sanitizeExpertOverrides(value: unknown): Record<string, string[]> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: Record<string, string[]> = {}
+  let count = 0
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 32) break
+    const name = key.trim()
+    if (name === '') continue
+    const list = sanitizeStringList(raw, 'id', 200)
+    if (list.length === 0) continue
+    out[name.slice(0, 64)] = list
+    count += 1
+  }
+  return out
+}
+
+function rawObject(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {}
+}
+
+/** 把一层输入叠到基准上，净化成完整的 {@link MeetingDefaults}（幂等）。 */
+export function sanitizeMeetingDefaults(value: unknown, base: MeetingDefaults): MeetingDefaults {
+  const raw = rawObject(value)
+  const toolsRaw = rawObject(raw.tools)
+  const kbRaw = rawObject(raw.kbGuard)
+  const promptsRaw = rawObject(raw.prompts)
+  const routingRaw = rawObject(raw.routing)
+  const bool = (current: unknown, fallback: boolean): boolean =>
+    typeof current === 'boolean' ? current : fallback
+  const int = (current: unknown, fallback: number): number =>
+    typeof current === 'number' && Number.isFinite(current) && current >= 0 ? Math.floor(current) : fallback
+  const text = (current: unknown, fallback: string | undefined): string | undefined => {
+    if (typeof current !== 'string') return fallback
+    const trimmed = current.trim()
+    return trimmed === '' ? fallback : trimmed.slice(0, 64)
+  }
+  const list = (current: unknown, fallback: string[] | undefined): string[] | undefined =>
+    Array.isArray(current) ? sanitizeStringList(current, 'id') : fallback
+  return {
+    tools: {
+      enabled: bool(toolsRaw.enabled, base.tools.enabled),
+      selectedIds: Array.isArray(toolsRaw.selectedIds)
+        ? sanitizeStringList(toolsRaw.selectedIds, 'id')
+        : [...base.tools.selectedIds],
+    },
+    directionGate: bool(raw.directionGate, base.directionGate),
+    kbGuard: {
+      enabled: bool(kbRaw.enabled, base.kbGuard.enabled),
+      smallFileBytes: int(kbRaw.smallFileBytes, base.kbGuard.smallFileBytes),
+      defaultLimit: int(kbRaw.defaultLimit, base.kbGuard.defaultLimit),
+      trustedFolders: Array.isArray(kbRaw.trustedFolders)
+        ? sanitizeStringList(kbRaw.trustedFolders, 'folder')
+        : [...base.kbGuard.trustedFolders],
+    },
+    prompts: {
+      enabled: bool(promptsRaw.enabled, base.prompts.enabled),
+      ...(text(promptsRaw.answerFormat, base.prompts.answerFormat) === undefined
+        ? {}
+        : { answerFormat: text(promptsRaw.answerFormat, base.prompts.answerFormat) }),
+      ...(list(promptsRaw.fragmentIds, base.prompts.fragmentIds) === undefined
+        ? {}
+        : { fragmentIds: list(promptsRaw.fragmentIds, base.prompts.fragmentIds) }),
+      ...(list(promptsRaw.charterFragmentIds, base.prompts.charterFragmentIds) === undefined
+        ? {}
+        : { charterFragmentIds: list(promptsRaw.charterFragmentIds, base.prompts.charterFragmentIds) }),
+    },
+    routing: { enabled: bool(routingRaw.enabled, base.routing.enabled) },
+    redteamStyle: raw.redteamStyle === 'emotional' || raw.redteamStyle === 'objective'
+      ? raw.redteamStyle
+      : base.redteamStyle,
+    kbReminder: bool(raw.kbReminder, base.kbReminder),
+    feedbackEnabled: bool(raw.feedbackEnabled, base.feedbackEnabled),
+  }
+}
+
+/** 任意单场高级设置 → 完整快照（含逐专家覆盖）。 */
+export function sanitizeAdvancedSettings(
+  value: unknown,
+  base: MeetingDefaults = defaultMeetingDefaults(),
+): MeetingAdvancedSettings {
+  const normalized = sanitizeMeetingDefaults(value, base)
+  const raw = rawObject(value)
+  const toolsRaw = rawObject(raw.tools)
+  const promptsRaw = rawObject(raw.prompts)
+  return {
+    tools: { ...normalized.tools, perExpert: sanitizeExpertOverrides(toolsRaw.perExpert) },
+    directionGate: normalized.directionGate,
+    kbGuard: { ...normalized.kbGuard },
+    prompts: { ...normalized.prompts, perExpert: sanitizeExpertOverrides(promptsRaw.perExpert) },
+    routing: { ...normalized.routing },
+    redteamStyle: normalized.redteamStyle,
+    kbReminder: normalized.kbReminder,
+    feedbackEnabled: normalized.feedbackEnabled,
+  }
+}
+
+/** 单场高级设置 → 对应的全局默认形状（作为再次净化/合并的基准）。 */
+export function meetingDefaultsFromAdvanced(
+  advanced: MeetingAdvancedSettings | undefined,
+  base: MeetingDefaults = defaultMeetingDefaults(advanced?.feedbackEnabled ?? true),
+): MeetingDefaults {
+  if (advanced === undefined) return base
+  return {
+    tools: {
+      enabled: advanced.tools?.enabled ?? base.tools.enabled,
+      selectedIds: Array.isArray(advanced.tools?.selectedIds) ? [...advanced.tools.selectedIds] : [...base.tools.selectedIds],
+    },
+    directionGate: advanced.directionGate ?? base.directionGate,
+    kbGuard: {
+      enabled: advanced.kbGuard?.enabled ?? base.kbGuard.enabled,
+      smallFileBytes: advanced.kbGuard?.smallFileBytes ?? base.kbGuard.smallFileBytes,
+      defaultLimit: advanced.kbGuard?.defaultLimit ?? base.kbGuard.defaultLimit,
+      trustedFolders: Array.isArray(advanced.kbGuard?.trustedFolders)
+        ? [...advanced.kbGuard.trustedFolders]
+        : [...base.kbGuard.trustedFolders],
+    },
+    prompts: {
+      enabled: advanced.prompts?.enabled ?? base.prompts.enabled,
+      ...(advanced.prompts?.answerFormat === undefined
+        ? (base.prompts.answerFormat === undefined ? {} : { answerFormat: base.prompts.answerFormat })
+        : { answerFormat: advanced.prompts.answerFormat }),
+      ...(Array.isArray(advanced.prompts?.fragmentIds)
+        ? { fragmentIds: [...advanced.prompts.fragmentIds] }
+        : (base.prompts.fragmentIds === undefined ? {} : { fragmentIds: [...base.prompts.fragmentIds] })),
+      ...(Array.isArray(advanced.prompts?.charterFragmentIds)
+        ? { charterFragmentIds: [...advanced.prompts.charterFragmentIds] }
+        : (base.prompts.charterFragmentIds === undefined
+          ? {}
+          : { charterFragmentIds: [...base.prompts.charterFragmentIds] })),
+    },
+    routing: { enabled: advanced.routing?.enabled ?? base.routing.enabled },
+    redteamStyle: advanced.redteamStyle ?? base.redteamStyle,
+    kbReminder: advanced.kbReminder ?? base.kbReminder,
+    feedbackEnabled: advanced.feedbackEnabled ?? base.feedbackEnabled,
+  }
+}
+
+/** 主要设置 → 单场卡的初始高级设置。 */
+export function meetingAdvancedFromPreferences(prefs: RoundTablePreferences): MeetingAdvancedSettings {
+  const base: MeetingDefaults = {
+    ...(prefs.meetingDefaults ?? defaultMeetingDefaults()),
+    feedbackEnabled: prefs.feedbackEnabled,
+  }
+  return sanitizeAdvancedSettings({
+    ...base,
+    tools: { ...base.tools, perExpert: {} },
+    prompts: { ...base.prompts, perExpert: {} },
+  }, base)
 }
 
 /* ------------------------------------------------------------------ *
@@ -285,6 +495,18 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
     typeof value === 'boolean' ? value : undefined
   const asDelivery = (value: unknown): RoundTablePreferences['skillDelivery'] | undefined =>
     value === 'relay' || value === 'direct' ? value : undefined
+  const baseDefaults: MeetingDefaults = base.meetingDefaults ?? defaultMeetingDefaults(base.feedbackEnabled)
+  const rawMd = rawObject(raw.meetingDefaults)
+  const nestedFeedback = typeof rawMd.feedbackEnabled === 'boolean' ? rawMd.feedbackEnabled : undefined
+  const topFeedback = typeof raw.feedbackEnabled === 'boolean' ? raw.feedbackEnabled : undefined
+  // 设置页只改顶层 feedbackEnabled，而它保存时也会带上（旧值的）
+  // meetingDefaults；因此顶层显式值必须优先。卡片“保存为默认”会同时写两处且
+  // 值一致；只提交 meetingDefaults 时再回退到嵌套值。
+  const feedbackEnabled = topFeedback ?? nestedFeedback ?? base.feedbackEnabled
+  const meetingDefaults: MeetingDefaults = {
+    ...sanitizeMeetingDefaults(raw.meetingDefaults, { ...baseDefaults, feedbackEnabled: base.feedbackEnabled }),
+    feedbackEnabled,
+  }
 
   return {
     defaultMode: pick('defaultMode', base.defaultMode, asMode),
@@ -293,12 +515,14 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
     showAllMeetings: pick('showAllMeetings', base.showAllMeetings, asBoolean),
     expertMaxTokens: pick('expertMaxTokens', base.expertMaxTokens, (value) => clampLimit(value, base.expertMaxTokens)),
     expertMaxOpinions: pick('expertMaxOpinions', base.expertMaxOpinions, (value) => clampLimit(value, base.expertMaxOpinions)),
-    feedbackEnabled: pick('feedbackEnabled', base.feedbackEnabled, asBoolean),
+    feedbackEnabled,
     skillDelivery: pick('skillDelivery', base.skillDelivery, asDelivery),
     hiddenPanels: pick('hiddenPanels', base.hiddenPanels, sanitizeHiddenPanels),
     legendHidden: pick('legendHidden', base.legendHidden, asBoolean),
     sidebarEntryEnabled: pick('sidebarEntryEnabled', base.sidebarEntryEnabled, asBoolean),
     conversationTabEnabled: pick('conversationTabEnabled', base.conversationTabEnabled, asBoolean),
+    setupEntryEnabled: pick('setupEntryEnabled', base.setupEntryEnabled, asBoolean),
+    meetingDefaults,
     rolePresets: pick('rolePresets', base.rolePresets, sanitizeRolePresets),
     squads: pick('squads', base.squads, sanitizeSquads),
   }

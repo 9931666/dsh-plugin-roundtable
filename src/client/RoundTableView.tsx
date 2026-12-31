@@ -364,7 +364,6 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
   const [reviewOpen, setReviewOpen] = useState(false)
   /** 当前展开了「思考路径」的那条发言 id（同时只展开一条，避免右栏被撑爆）。 */
   const [expandedSpeech, setExpandedSpeech] = useState<string | undefined>(undefined)
-  const reviewAutoShown = useRef<string | null>(null)
   // C2 驳回必填理由：当前正在填写驳回理由的观点 id（null = 无进行中的驳回输入）。
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [rejectDraft, setRejectDraft] = useState('')
@@ -595,7 +594,8 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
   // 因此每秒重跑；而"关掉弹窗"只把 `askFeedbackFor` 置 null、并不会写
   // `askedFeedback`（那是"已经评过分"）。少了这道 ref，用户一点关闭，下一秒
   // effect 又把同一个会议弹回来 —— 右下角反馈条永远关不掉。与评审弹窗用的是
-  // 同一套"每个会议只自动弹一次"的口径（见 reviewAutoShown）。
+  // 反馈条的"每个会议只自动弹一次"口径保留；评审记录窗口已改为只在用户
+  // 点击徽标/按钮时打开，不再自动弹出（v2 §2.1）。
   const feedbackAutoShown = useRef<string | null>(null)
   useEffect(() => {
     if (meeting === undefined || !feedbackEnabled) return
@@ -646,16 +646,6 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
       })
       .catch(() => setToast({ kind: 'err', text: translate('feedbackAskFailed') }))
   }
-
-  // 针锋相对：评审就绪（status=ready）时自动弹出评审窗口（每会议只自动弹一次）。
-  useEffect(() => {
-    if (meeting === undefined) return
-    const review = meeting.review
-    if (review !== null && review.status === 'ready' && reviewAutoShown.current !== meeting.id) {
-      reviewAutoShown.current = meeting.id
-      setReviewOpen(true)
-    }
-  }, [meeting])
 
   // 用户对观点表态（V0.2.2 三态：支持/驳回/取消；本地即时更新，RPC 持久化+通知主持人）。
   // 驳回必填理由（C2）：status='rejected' 时 rejectReason 必须非空，否则 RPC 拒绝。

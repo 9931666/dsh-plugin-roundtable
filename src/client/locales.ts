@@ -261,6 +261,108 @@ export type RoundTableKey =
   | 'managePresetLabel'
   | 'managePresetPlaceholder'
   | 'managePresetEmpty'
+  | 'settingsSetupEntry'
+  | 'settingsSetupEntryHint'
+  | 'setupSidebarEntry'
+  | 'setupPendingBadge'
+  | 'setupPendingCount'
+  | 'setupPanelHint'
+  | 'setupEmptyPanel'
+  | 'setupLoading'
+  | 'setupLoadFailed'
+  | 'setupUnnamed'
+  | 'setupEyebrow'
+  | 'setupCardTitle'
+  | 'setupRecentTitle'
+  | 'setupCardSubtitle'
+  | 'setupConfirmedAt'
+  | 'setupMinimize'
+  | 'setupLeftTitle'
+  | 'setupMiddleTitle'
+  | 'setupRightTitle'
+  | 'setupName'
+  | 'setupNameRequired'
+  | 'setupMode'
+  | 'setupMaxRounds'
+  | 'setupMaxRoundsHint'
+  | 'setupMaxTokens'
+  | 'setupMaxTokensHint'
+  | 'setupKbPath'
+  | 'setupKbPathPlaceholder'
+  | 'setupKbPathHint'
+  | 'setupSkills'
+  | 'setupNoSkills'
+  | 'setupSkillDelivery'
+  | 'setupSkillRelay'
+  | 'setupSkillDirect'
+  | 'setupAdvanced'
+  | 'setupAdvancedHint'
+  | 'setupAdvancedTools'
+  | 'setupAdvancedToolsHint'
+  | 'setupToolsSelectedCount'
+  | 'setupToolsConfigLater'
+  | 'setupAdvancedKbGuard'
+  | 'setupAdvancedKbGuardHint'
+  | 'setupKbGuardSmallFile'
+  | 'setupKbGuardDefaultLimit'
+  | 'setupKbGuardTrusted'
+  | 'setupKbGuardTrustedPlaceholder'
+  | 'setupKbGuardTrustedHint'
+  | 'setupAdvancedDirectionGate'
+  | 'setupAdvancedDirectionGateHint'
+  | 'setupAdvancedPrompts'
+  | 'setupAdvancedPromptsHint'
+  | 'setupPromptsConfigLater'
+  | 'setupPromptSummaryDefault'
+  | 'setupPromptSummaryCustom'
+  | 'setupAdvancedRouting'
+  | 'setupAdvancedRoutingHint'
+  | 'setupAdvancedRedteamStyle'
+  | 'setupAdvancedRedteamStyleHint'
+  | 'setupRedteamObjective'
+  | 'setupRedteamEmotional'
+  | 'setupRedteamEmotionalReminder'
+  | 'setupAdvancedKbReminder'
+  | 'setupAdvancedKbReminderHint'
+  | 'setupAdvancedFeedback'
+  | 'setupAdvancedFeedbackHint'
+  | 'setupRosterLabel'
+  | 'setupExpertsEmpty'
+  | 'setupRoleUnset'
+  | 'setupInheritModel'
+  | 'setupAutoPrompt'
+  | 'setupExpertModel'
+  | 'setupExpertPrompt'
+  | 'setupExpertTools'
+  | 'setupExpertPrompts'
+  | 'setupOn'
+  | 'setupOff'
+  | 'setupKbNone'
+  | 'setupKbReminderTitle'
+  | 'setupKbReminderBody'
+  | 'setupKbReminderLater'
+  | 'setupSelectedTools'
+  | 'setupToolsNone'
+  | 'setupPromptPlan'
+  | 'setupChanges'
+  | 'setupChangesNone'
+  | 'setupGoal'
+  | 'setupGoalPlaceholder'
+  | 'setupGoalRequired'
+  | 'setupRevise'
+  | 'setupRevisePlaceholder'
+  | 'setupReviseHint'
+  | 'setupReviseSubmit'
+  | 'setupReviseNoteRequired'
+  | 'setupBack'
+  | 'setupConfirm'
+  | 'setupSubmitting'
+  | 'setupSubmitted'
+  | 'setupSaveDefaults'
+  | 'setupSavedDefaults'
+  | 'setupCancelSetup'
+  | 'setupCancelConfirmed'
+  | 'setupBudgetInvalid'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -527,6 +629,108 @@ export const zh: Record<RoundTableKey, string> = {
   managePresetLabel: '角色预设',
   managePresetPlaceholder: '选择预设自动填充',
   managePresetEmpty: '还没有预设：去「设置 → 圆桌会议 → 角色预设」新建一个。',
+  settingsSetupEntry: '会议设置入口',
+  settingsSetupEntryHint: '侧边栏的「会议设置」入口：查看待确认草案与最近一次已确认设置。全局浮层不受这个开关影响。',
+  setupSidebarEntry: '会议设置',
+  setupPendingBadge: '待确认',
+  setupPendingCount: '{n} 个待确认',
+  setupPanelHint: '这里显示待确认草案与最近一次已确认设置；阵容与目标只读，要改请用「仍需修改」告诉主持人。',
+  setupEmptyPanel: '暂无待确认草案，也没有最近确认的设置。',
+  setupLoading: '正在读取会议设置…',
+  setupLoadFailed: '读取待确认草案失败',
+  setupUnnamed: '未命名会议',
+  setupEyebrow: '圆桌会议',
+  setupCardTitle: '会议设置确认',
+  setupRecentTitle: '最近确认的设置',
+  setupCardSubtitle: '左栏可改基础参数与高级开关；中栏阵容与资料、右栏目标只读。确认后才会创建会议。',
+  setupConfirmedAt: '确认于 {time}',
+  setupMinimize: '最小化（稍后可从侧边栏重新打开）',
+  setupLeftTitle: '会议参数与高级设置',
+  setupMiddleTitle: '参会阵容与资料（只读）',
+  setupRightTitle: '会议内容与目标（只读）',
+  setupName: '会议名称',
+  setupNameRequired: '会议名称不能为空',
+  setupMode: '协作模式',
+  setupMaxRounds: '回合上限',
+  setupMaxRoundsHint: '每次发言/消息/代理思考计 1 回合，超限闭麦。',
+  setupMaxTokens: '发言文本估算额度',
+  setupMaxTokensHint: '只估算已记录发言的文本 token，不是真实账单。',
+  setupKbPath: '知识库路径',
+  setupKbPathPlaceholder: '可留空；相对路径按工作区解析',
+  setupKbPathHint: '仅本场使用；读取限额等高级开关可再配置。',
+  setupSkills: '选中 skill',
+  setupNoSkills: '本机当前没有可选 skill。',
+  setupSkillDelivery: 'skill 传递方式',
+  setupSkillRelay: 'relay（主持人中转，省 token）',
+  setupSkillDirect: 'direct（专家自行调用）',
+  setupAdvanced: '高级设置',
+  setupAdvancedHint: '这些开关只影响本场会议；点“保存为默认”才会写入主要设置。',
+  setupAdvancedTools: '工具库',
+  setupAdvancedToolsHint: '允许主持人与专家调用工具库中的适配器工具。',
+  setupToolsSelectedCount: '已选 {n} 个工具',
+  setupToolsConfigLater: '工具选择配置将在工具库模块中提供。',
+  setupAdvancedKbGuard: '知识库读取限额与信任文件夹',
+  setupAdvancedKbGuardHint: '超过小文件阈值且不在信任文件夹内的读取会按文件次数计数。',
+  setupKbGuardSmallFile: '小文件阈值（MiB）',
+  setupKbGuardDefaultLimit: '每个受限文件上限（次）',
+  setupKbGuardTrusted: '信任文件夹（相对知识库路径，逗号分隔）',
+  setupKbGuardTrustedPlaceholder: '例如 notes, reference/stable',
+  setupKbGuardTrustedHint: '文件夹内文件读取不计次（递归生效）。',
+  setupAdvancedDirectionGate: '方向决策开关',
+  setupAdvancedDirectionGateHint: '关闭后，方向类请示会被拒绝，主持人需在目标与预算内自行推进；强制人工审批不受影响。',
+  setupAdvancedPrompts: '提示词片段与回答格式',
+  setupAdvancedPromptsHint: '自定义专家/红队提示词片段与回答格式；安全红线基线不可取消。',
+  setupPromptsConfigLater: '提示词选择器将在提示词模块中提供。',
+  setupPromptSummaryDefault: '官方默认片段 + 标准回答格式',
+  setupPromptSummaryCustom: '{format} · 已选 {fragments} 个片段',
+  setupAdvancedRouting: '路由偏好',
+  setupAdvancedRoutingHint: '开启后，主持人会参考主要设置里的路由规则为专家选模型。',
+  setupAdvancedRedteamStyle: '红队评审风格',
+  setupAdvancedRedteamStyleHint: '只在针锋相对（redteam）模式生效。',
+  setupRedteamObjective: '客观陈述',
+  setupRedteamEmotional: '情绪化',
+  setupRedteamEmotionalReminder: '可在自定义提示词中补充你希望的情绪表达。',
+  setupAdvancedKbReminder: '知识库整理提醒',
+  setupAdvancedKbReminderHint: '知识库没有索引时在卡片中给出非阻断提醒。',
+  setupAdvancedFeedback: '反馈收集',
+  setupAdvancedFeedbackHint: '会议结束后询问一次匿名反馈。',
+  setupRosterLabel: '专家阵容（{n} 位）',
+  setupExpertsEmpty: '暂无专家；请用「仍需修改」告诉主持人补充。',
+  setupRoleUnset: '（未填角色）',
+  setupInheritModel: '继承主持人',
+  setupAutoPrompt: '自动（总纲 + 角色）',
+  setupExpertModel: '模型',
+  setupExpertPrompt: '提示词',
+  setupExpertTools: '工具',
+  setupExpertPrompts: '提示词启用',
+  setupOn: '开',
+  setupOff: '关',
+  setupKbNone: '（未设置）',
+  setupKbReminderTitle: '知识库还没有索引',
+  setupKbReminderBody: '建议整理 AI-INDEX.md（或 INDEX.md / index.json）。未整理也可以照常使用。',
+  setupKbReminderLater: '模板与索引草稿生成将在知识库模块中提供。',
+  setupSelectedTools: '已选工具',
+  setupToolsNone: '未选择工具',
+  setupPromptPlan: '提示词方案',
+  setupChanges: '本次变更',
+  setupChangesNone: '本次未标注',
+  setupGoal: '议题 / 目标',
+  setupGoalPlaceholder: '（未提供目标）',
+  setupGoalRequired: '议题/目标不能为空；请用「仍需修改」告诉主持人补充。',
+  setupRevise: '仍需修改',
+  setupRevisePlaceholder: '写清要改什么（例：把 reviewer 换成 zai-coding-cn/glm-5.2、预算降到 5 轮、加上 skill pdf-fill）',
+  setupReviseHint: '提交后主持人会更新草案并再次弹出新卡；确认前不会创建会议。',
+  setupReviseSubmit: '提交修改意见',
+  setupReviseNoteRequired: '请填写修改意见。',
+  setupBack: '返回',
+  setupConfirm: '确定开始',
+  setupSubmitting: '正在提交…',
+  setupSubmitted: '已提交，等待主持人继续。',
+  setupSaveDefaults: '保存为默认',
+  setupSavedDefaults: '已保存为默认设置。',
+  setupCancelSetup: '取消本次设置',
+  setupCancelConfirmed: '确认取消',
+  setupBudgetInvalid: '回合数至少为 1，文本估算额度至少为 1000。',
 }
 
 export const en: Record<RoundTableKey, string> = {
@@ -787,4 +991,106 @@ export const en: Record<RoundTableKey, string> = {
   managePresetLabel: 'Role preset',
   managePresetPlaceholder: 'Pick a preset to autofill',
   managePresetEmpty: 'No presets yet — create one under Settings → RoundTable → Role presets.',
+  settingsSetupEntry: 'Meeting setup entry',
+  settingsSetupEntryHint: 'Sidebar "Meeting setup" entry for pending drafts and the last confirmed setup. The global overlay is unaffected by this switch.',
+  setupSidebarEntry: 'Meeting setup',
+  setupPendingBadge: 'Pending',
+  setupPendingCount: '{n} pending',
+  setupPanelHint: 'Pending drafts and the last confirmed setup. Roster and goal are read-only; use "Needs revision" to tell the captain.',
+  setupEmptyPanel: 'No pending draft and no recently confirmed setup.',
+  setupLoading: 'Loading meeting setup…',
+  setupLoadFailed: 'Failed to load pending drafts',
+  setupUnnamed: 'Unnamed meeting',
+  setupEyebrow: 'RoundTable',
+  setupCardTitle: 'Confirm meeting setup',
+  setupRecentTitle: 'Last confirmed setup',
+  setupCardSubtitle: 'Edit parameters and advanced switches in the left column. Roster and goal are read-only. The meeting is created only after you confirm.',
+  setupConfirmedAt: 'Confirmed at {time}',
+  setupMinimize: 'Minimize (reopen from the sidebar later)',
+  setupLeftTitle: 'Parameters & advanced settings',
+  setupMiddleTitle: 'Roster & resources (read-only)',
+  setupRightTitle: 'Content & goal (read-only)',
+  setupName: 'Meeting name',
+  setupNameRequired: 'Meeting name is required',
+  setupMode: 'Collaboration mode',
+  setupMaxRounds: 'Round cap',
+  setupMaxRoundsHint: 'Each speech, message or proxy-thinking step counts as one round; exceeding the cap mutes the meeting.',
+  setupMaxTokens: 'Spoken-text quota',
+  setupMaxTokensHint: 'Estimates recorded spoken text only — not real spend.',
+  setupKbPath: 'Knowledge-base path',
+  setupKbPathPlaceholder: 'Optional; relative paths resolve against the workspace',
+  setupKbPathHint: 'Used for this meeting only; advanced switches can refine access.',
+  setupSkills: 'Selected skills',
+  setupNoSkills: 'No skills available on this machine.',
+  setupSkillDelivery: 'Skill delivery',
+  setupSkillRelay: 'relay (captain forwards; saves tokens)',
+  setupSkillDirect: 'direct (experts load skills themselves)',
+  setupAdvanced: 'Advanced settings',
+  setupAdvancedHint: 'These switches apply to this meeting only; "Save as default" writes them to preferences.',
+  setupAdvancedTools: 'Tool library',
+  setupAdvancedToolsHint: 'Allow the captain and experts to call adapter tools from the tool library.',
+  setupToolsSelectedCount: '{n} tools selected',
+  setupToolsConfigLater: 'Tool selection is provided by the tool-library module.',
+  setupAdvancedKbGuard: 'KB read limits & trusted folders',
+  setupAdvancedKbGuardHint: 'Reads above the small-file threshold outside trusted folders count against the per-file limit.',
+  setupKbGuardSmallFile: 'Small-file threshold (MiB)',
+  setupKbGuardDefaultLimit: 'Per restricted file limit (reads)',
+  setupKbGuardTrusted: 'Trusted folders (relative to KB root, comma separated)',
+  setupKbGuardTrustedPlaceholder: 'e.g. notes, reference/stable',
+  setupKbGuardTrustedHint: 'Reads inside these folders are not counted (recursive).',
+  setupAdvancedDirectionGate: 'Direction decision gate',
+  setupAdvancedDirectionGateHint: 'When off, direction questions are refused and the captain proceeds within the goal and budget; mandatory human approvals are unaffected.',
+  setupAdvancedPrompts: 'Prompt fragments & answer format',
+  setupAdvancedPromptsHint: 'Customize expert/red-team prompt fragments and answer format; safety baselines cannot be disabled.',
+  setupPromptsConfigLater: 'The prompt picker is provided by the prompt module.',
+  setupPromptSummaryDefault: 'Official default fragments + standard answer format',
+  setupPromptSummaryCustom: '{format} · {fragments} fragments selected',
+  setupAdvancedRouting: 'Routing preferences',
+  setupAdvancedRoutingHint: 'When on, the captain consults routing rules in preferences when choosing models.',
+  setupAdvancedRedteamStyle: 'Red-team review style',
+  setupAdvancedRedteamStyleHint: 'Applies only in redteam mode.',
+  setupRedteamObjective: 'Objective',
+  setupRedteamEmotional: 'Emotional',
+  setupRedteamEmotionalReminder: 'Add the emotional tone you want in your custom prompt.',
+  setupAdvancedKbReminder: 'KB index reminder',
+  setupAdvancedKbReminderHint: 'Show a non-blocking reminder when the knowledge base has no index.',
+  setupAdvancedFeedback: 'Feedback collection',
+  setupAdvancedFeedbackHint: 'Ask for one anonymous feedback after the meeting.',
+  setupRosterLabel: 'Roster ({n} experts)',
+  setupExpertsEmpty: 'No experts yet; use "Needs revision" to ask the captain to add some.',
+  setupRoleUnset: '(no role)',
+  setupInheritModel: 'Inherits captain',
+  setupAutoPrompt: 'Automatic (charter + role)',
+  setupExpertModel: 'Model',
+  setupExpertPrompt: 'Prompt',
+  setupExpertTools: 'Tools',
+  setupExpertPrompts: 'Prompts',
+  setupOn: 'On',
+  setupOff: 'Off',
+  setupKbNone: '(not set)',
+  setupKbReminderTitle: 'The knowledge base has no index yet',
+  setupKbReminderBody: 'Consider adding AI-INDEX.md (or INDEX.md / index.json). The meeting still works without it.',
+  setupKbReminderLater: 'The template and index-draft generation are provided by the KB module.',
+  setupSelectedTools: 'Selected tools',
+  setupToolsNone: 'No tools selected',
+  setupPromptPlan: 'Prompt plan',
+  setupChanges: 'Changes in this revision',
+  setupChangesNone: 'Not specified',
+  setupGoal: 'Topic / goal',
+  setupGoalPlaceholder: '(no goal provided)',
+  setupGoalRequired: 'The goal is required; use "Needs revision" to ask the captain.',
+  setupRevise: 'Needs revision',
+  setupRevisePlaceholder: 'Describe what to change (e.g. reviewer model, 5-round budget, add skill pdf-fill)',
+  setupReviseHint: 'The captain updates the draft and shows a new card; nothing is created until confirmed.',
+  setupReviseSubmit: 'Submit revision',
+  setupReviseNoteRequired: 'Please describe the revision.',
+  setupBack: 'Back',
+  setupConfirm: 'Start meeting',
+  setupSubmitting: 'Submitting…',
+  setupSubmitted: 'Submitted; the captain will continue.',
+  setupSaveDefaults: 'Save as default',
+  setupSavedDefaults: 'Saved as default preferences.',
+  setupCancelSetup: 'Cancel setup',
+  setupCancelConfirmed: 'Confirm cancel',
+  setupBudgetInvalid: 'Rounds must be at least 1 and the text quota at least 1000.',
 }

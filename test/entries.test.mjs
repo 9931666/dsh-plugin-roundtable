@@ -50,3 +50,43 @@ test('非布尔值不采纳（"false" 字符串 / 0 / null 都不算关闭）', 
     assert.equal(next.conversationTabEnabled, true, `input=${JSON.stringify(value)}`)
   }
 })
+
+test('会议设置侧边栏入口默认开启，旧偏好缺字段时沿用基准', () => {
+  const base = defaultPreferences('orchestrated')
+  assert.equal(base.setupEntryEnabled, true)
+  const next = normalizePreferences({ maxRounds: 5 }, base)
+  assert.equal(next.setupEntryEnabled, true, '缺 setupEntryEnabled 时不得被读成 false')
+  const off = normalizePreferences({ setupEntryEnabled: false }, base)
+  assert.equal(off.setupEntryEnabled, false)
+  const bad = normalizePreferences({ setupEntryEnabled: 'false' }, base)
+  assert.equal(bad.setupEntryEnabled, true, '字符串 "false" 不是合法布尔值')
+})
+
+test('meetingDefaults 默认值来自 v2 §0.3，旧偏好缺字段自动补齐', () => {
+  const base = defaultPreferences('orchestrated')
+  assert.equal(base.meetingDefaults.tools.enabled, false)
+  assert.deepEqual(base.meetingDefaults.tools.selectedIds, [])
+  assert.equal(base.meetingDefaults.directionGate, true)
+  assert.equal(base.meetingDefaults.kbGuard.enabled, false)
+  assert.equal(base.meetingDefaults.kbGuard.smallFileBytes, 1_048_576)
+  assert.equal(base.meetingDefaults.kbGuard.defaultLimit, 5)
+  assert.deepEqual(base.meetingDefaults.kbGuard.trustedFolders, [])
+  assert.equal(base.meetingDefaults.prompts.enabled, false)
+  assert.equal(base.meetingDefaults.routing.enabled, false)
+  assert.equal(base.meetingDefaults.redteamStyle, 'objective')
+  assert.equal(base.meetingDefaults.kbReminder, true)
+  assert.equal(base.meetingDefaults.feedbackEnabled, true)
+
+  const next = normalizePreferences({ feedbackEnabled: false }, base)
+  assert.equal(next.feedbackEnabled, false)
+  assert.equal(next.meetingDefaults.feedbackEnabled, false, '旧顶层 feedbackEnabled 开关与 meetingDefaults 保持同步')
+  assert.equal(next.meetingDefaults.kbReminder, true, '未改动的默认值保留')
+
+  // 设置页保存时会把旧的 meetingDefaults 一起带回来；顶层的新开关必须优先。
+  const conflict = normalizePreferences({
+    feedbackEnabled: false,
+    meetingDefaults: { ...base.meetingDefaults, feedbackEnabled: true },
+  }, base)
+  assert.equal(conflict.feedbackEnabled, false)
+  assert.equal(conflict.meetingDefaults.feedbackEnabled, false)
+})

@@ -38,10 +38,12 @@ import {
 import {
   createPreferenceStore,
   defaultPreferences,
+  meetingAdvancedFromPreferences,
   type RoundTablePreferences,
 } from './preferences.ts'
 import { setWorkspaceCandidates, workspaceCandidates } from './workspace-candidates.ts'
 import { join } from 'node:path'
+import { createPlanSession } from './plan-session.ts'
 
 export const name = 'roundtable'
 
@@ -123,6 +125,10 @@ export function apply(ctx: Context, config: Config): void {
   // `SettingsForms`（只把 profile 配置投影成表单），插件没有"注册自己的命名
   // 空间"这个动作了。改为 preferences.ts 的自持久化 JSON —— 顺带的好处是这条
   // 路径没有任何可选能力可缺，设置页不会再因宿主服务缺席而退化。
+  // rc.21 M1：待确认草案服务。工具调用与浏览器 RPC 共享同一个实例；
+  // 卸载时让仍在等待的工具调用立刻结束，不留下悬挂 Promise/定时器。
+  const plans = createPlanSession()
+  ctx.effect(() => () => plans.dispose(), 'roundtable: plan session cleanup')
   const runtime: RoundTableRuntime = {
     prefs: createPreferenceStore({
       base: defaultPreferences(resolved.defaultMode),
@@ -132,6 +138,7 @@ export function apply(ctx: Context, config: Config): void {
       },
     }),
     stateDir: resolved.stateDir,
+    plans,
   }
 
   // 偏好里的 defaultMode 就是"设置页那一层"：用户一改，后续新建会议立即采用。
@@ -177,6 +184,8 @@ export function apply(ctx: Context, config: Config): void {
     },
     // R2.2/D5：skill 传递方式的默认值，读设置页（实时）。
     getSkillDelivery: () => (runtime.prefs.get()).skillDelivery ?? 'relay',
+    plans,
+    getAdvancedDefaults: () => meetingAdvancedFromPreferences(runtime.prefs.get()),
     // R1 第 3 条：卡片默认值的设置页那一层。
     getPlannedDefaults: () => {
       const prefs = runtime.prefs.get()
