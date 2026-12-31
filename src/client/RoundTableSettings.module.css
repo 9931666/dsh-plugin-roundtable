@@ -1,0 +1,491 @@
+/* ---- 本地设计令牌（与针锋设置页同值，视觉重量刻意更低） ----
+ *
+ * 圆桌的设置页**不套卡片**：它的主界面是拓扑画布 + 右侧多面板，本来信息密度就高，
+ * 设置页再加一层带边框的卡片，两个插件并排时会有明显割裂感。这里只共享
+ * 字号 / 圆角 / 间距 / 控件规格，分组靠「细线 + 标题」表达。
+ */
+.root {
+  --rt-fs-11: 11px;
+  --rt-fs-12: 12px;
+  --rt-fs-13: 13px;
+  --rt-fs-14: 14px;
+  --rt-radius-s: 6px;
+  --rt-radius-m: 8px;
+  --rt-radius-l: 12px;
+  --rt-space-1: 4px;
+  --rt-space-2: 8px;
+  --rt-space-3: 12px;
+  --rt-space-4: 16px;
+  --rt-control-h: 32px;
+  --rt-border: var(--dsw-alias-border-l1);
+  --rt-border-strong: var(--dsw-alias-border-l2);
+  --rt-bg-soft: var(--dsw-alias-bg-layer-2);
+  --rt-fg: var(--dsw-alias-label-primary);
+  --rt-fg-2: var(--dsw-alias-label-secondary);
+  --rt-brand: var(--dsw-alias-brand-primary);
+  --rt-on-brand: var(--dsw-alias-bg-base);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-3);
+  max-width: 620px;
+  padding: 8px 0;
+  color: var(--rt-fg);
+  font-size: var(--rt-fs-13);
+  line-height: 1.6;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: var(--rt-fs-13);
+  font-weight: 600;
+  color: var(--rt-fg);
+}
+
+.select,
+.input {
+  box-sizing: border-box;
+  min-height: var(--rt-control-h);
+  width: 100%;
+  max-width: 320px;
+  font-size: var(--rt-fs-13);
+  padding: 6px 10px;
+  border-radius: var(--rt-radius-m);
+  border: 1px solid var(--rt-border-strong);
+  background: var(--rt-bg-soft);
+  color: var(--rt-fg);
+}
+
+.hint {
+  font-size: var(--rt-fs-12);
+  color: var(--rt-fg-2);
+  line-height: 1.7;
+}
+
+/* Minimal toggle switch. */
+.switchRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.switchInput {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switchTrack {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l2);
+  transition: background 140ms ease;
+  flex: none;
+}
+
+.switchTrack::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  /* 保留 #ffffff：滑块是「实底上的前景」（品牌蓝轨道 / 弱灰轨道），13 个令牌里没有
+     on-brand 前景色；深色主题下白滑块在两种轨道上对比都是对的。
+     保留 rgba(0,0,0,0.25)：投影没有对应令牌，换成任何语义色都会渲染错。 */
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 140ms ease;
+}
+
+.switchInput:checked + .switchTrack {
+  background: var(--dsw-alias-brand-primary);
+}
+
+.switchInput:checked + .switchTrack::after {
+  transform: translateX(16px);
+}
+
+.switchLabel {
+  font-size: var(--rt-fs-12);
+  color: var(--rt-fg-2);
+}
+
+.warning {
+  font-size: 12px;
+  color: var(--dsw-alias-state-warn-primary);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent);
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.saveButton {
+  box-sizing: border-box;
+  min-height: var(--rt-control-h);
+  font-size: var(--rt-fs-13);
+  font-weight: 600;
+  padding: 6px 16px;
+  border-radius: var(--rt-radius-m);
+  border: none;
+  background: var(--rt-brand);
+  color: var(--rt-on-brand);
+  cursor: pointer;
+}
+
+.saveButton:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.saveButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.saved {
+  font-size: var(--rt-fs-12);
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.failed {
+  font-size: var(--rt-fs-12);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.note {
+  font-size: var(--rt-fs-12);
+  color: var(--rt-fg-2);
+}
+
+/* 分组：一条极淡的细线 + 一个紧贴其下的组标题。
+ *
+ * 之前是「1px 线 + 同样的 16px 空隙」，线和标题之间没有关系，读起来像随机分隔；
+ * 现在让线成为标题的"上边界"，标题到内容收紧到 8px，分组因此可辨。 */
+.sectionDivider {
+  height: 1px;
+  background: var(--rt-border);
+  margin: var(--rt-space-3) 0 0;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--rt-fs-13);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--rt-fg);
+}
+
+/* 图标降一档：它是"目录"记号，不和文字抢。 */
+.sectionTitle svg {
+  flex: none;
+  color: var(--rt-fg-2);
+}
+
+/* 组标题与它下面的第一个控件贴紧，避免标题"漂"在两段空隙中间。 */
+.sectionTitle + .field,
+.sectionTitle + .panelToggles,
+.sectionTitle + .switchRow,
+.sectionTitle + .feedbackList,
+.sectionTitle + .presetList {
+  margin-top: calc(var(--rt-space-1) * -1);
+}
+
+/* ---------- R3：右栏面板显示（点圆圈决定显示/隐藏） ---------- */
+
+/* 面板开关排成等宽网格：七项用 flex+wrap 时最后一行只剩一个，看起来像漏排。
+ * 网格让每一行的起点对齐，行数随宽度自然变化。 */
+.panelToggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: var(--rt-space-2);
+  max-width: 100%;
+}
+
+.panelToggleOn,
+.panelToggleOff {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  font-size: var(--rt-fs-12);
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+/* 点亮 = 显示；暗掉 = 隐藏。 */
+.panelToggleOn {
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.panelToggleOff {
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.panelDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid transparent;
+}
+
+.panelToggleOn .panelDot {
+  background: var(--dsw-alias-brand-primary);
+}
+
+.panelToggleOff .panelDot {
+  background: transparent;
+  border-color: var(--dsw-alias-border-l1);
+}
+
+.panelToggleLabel {
+  line-height: 1;
+}
+
+.feedbackNote {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
+  padding: 6px 10px;
+  border-radius: 0 8px 8px 0;
+  line-height: 1.6;
+}
+
+.feedbackList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.feedbackItem {
+  font-size: var(--rt-fs-12);
+  color: var(--rt-fg-2);
+  background: var(--rt-bg-soft);
+  border: 1px solid transparent;
+  border-radius: var(--rt-radius-m);
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+
+.feedbackMeta {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.feedbackNoteText {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feedbackClearBtn {
+  box-sizing: border-box;
+  min-height: 28px;
+  font-size: var(--rt-fs-12);
+  padding: 3px 12px;
+  border-radius: var(--rt-radius-s);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
+  background: transparent;
+  color: var(--dsw-alias-state-error-primary);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.feedbackClearBtn:hover {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 6%, transparent);
+}
+
+/* ---------- B3：用户自建角色预设（扁平、克制，与 panelToggles 同观感） ---------- */
+
+.presetList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.presetItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--rt-fs-12);
+  color: var(--rt-fg-2);
+  background: var(--rt-bg-soft);
+  border: 1px solid transparent;
+  border-radius: var(--rt-radius-m);
+  padding: 8px 10px;
+}
+
+.presetInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.presetName {
+  font-size: var(--rt-fs-13);
+  font-weight: 600;
+  color: var(--rt-fg);
+}
+
+.presetMeta {
+  font-size: var(--rt-fs-11);
+  color: var(--rt-fg-2);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.presetRoute {
+  font-size: var(--rt-fs-11);
+  color: var(--rt-fg-2);
+}
+
+.presetActions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.presetBtn {
+  box-sizing: border-box;
+  min-height: 28px;
+  font-size: var(--rt-fs-12);
+  padding: 3px 10px;
+  border-radius: var(--rt-radius-s);
+  border: 1px solid var(--rt-border-strong);
+  background: transparent;
+  color: var(--rt-fg-2);
+  cursor: pointer;
+}
+
+.presetBtn:hover {
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.presetDeleteBtn {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.presetDeleteBtn:hover {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 6%, transparent);
+}
+
+.presetForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-2);
+  padding: 12px;
+  border-radius: var(--rt-radius-l);
+  border: 1px solid var(--rt-border);
+  background: var(--rt-bg-soft);
+}
+
+.presetFormRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.presetModelRow {
+  display: flex;
+  gap: 8px;
+}
+
+.presetSelect {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--rt-control-h);
+  font-size: var(--rt-fs-13);
+  padding: 6px 10px;
+  border-radius: var(--rt-radius-m);
+  border: 1px solid var(--rt-border-strong);
+  background: var(--rt-bg-soft);
+  color: var(--rt-fg);
+}
+
+.presetFormActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.presetAddBtn {
+  box-sizing: border-box;
+  min-height: var(--rt-control-h);
+  font-size: var(--rt-fs-13);
+  font-weight: 600;
+  padding: 6px 16px;
+  border-radius: var(--rt-radius-m);
+  border: none;
+  background: var(--rt-brand);
+  color: var(--rt-on-brand);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.presetCancelBtn {
+  box-sizing: border-box;
+  min-height: 28px;
+  font-size: var(--rt-fs-12);
+  padding: 3px 12px;
+  border-radius: var(--rt-radius-s);
+  border: 1px solid var(--rt-border-strong);
+  background: transparent;
+  color: var(--rt-fg-2);
+  cursor: pointer;
+}
+
+.presetCancelBtn:hover {
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+/* ---------- B3+：阵容预设的成员行 ----------
+   一行 = 专家 key + 角色 + provider + model + 移除。窄屏折行，避免把
+   设置页撑出横向滚动条。 */
+
+.squadMemberRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+  align-items: center;
+}
+
+.squadMemberRow .presetSelect {
+  flex: 1 1 140px;
+  min-width: 0;
+}

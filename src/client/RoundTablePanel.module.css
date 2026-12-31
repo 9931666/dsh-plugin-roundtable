@@ -1,0 +1,493 @@
+/* 圆桌全局面板（宿主 main keyed 槽）。
+ *
+ * 版式沿用宿主的主题令牌（--dsw-alias-*），亮/暗两套主题下都随页面切换：
+ * 三列网格 —— 左栏（顶部标题块 + 会议清单）/ 主区上方工具条 + 下方拓扑与资料栏
+ * / 右上工具条。左栏可收起：收起后整块不渲染，只在主区左上角留圆桌 logo 作为展开入口。
+ * 所有可交互元素保留键盘焦点环，窄屏下左栏收窄但不消失。
+ *
+ * 只用主题令牌表达颜色：面板本身放在宿主页面底色上，不写死白色或黑色。
+ */
+
+.root {
+  --rt-panel-line: var(--dsw-alias-border-l2);
+  --rt-panel-fg: var(--dsw-alias-label-primary);
+  --rt-panel-fg-2: var(--dsw-alias-label-secondary);
+  --rt-panel-accent: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  --rt-panel-surface: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 96%, var(--dsw-alias-label-secondary));
+  /* 一条统一的间距刻度：外边距 / 卡片内边距 / 组内间距。 */
+  --rt-gutter: 16px;
+  --rt-pad: 12px;
+  --rt-gap: 8px;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'left detail';
+  height: 100%;
+  min-height: 0;
+  color: var(--rt-panel-fg);
+  font-size: 13px;
+  background: var(--dsw-alias-bg-base);
+}
+
+/* 收起状态：左栏整块不渲染（根上无左列、无任何竖线）。展开入口是
+   主区左上角的圆桌 logo，与顶部工具条同行，不再有“看起来突兀的板块”。 */
+.root[data-left-open="false"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'detail';
+}
+
+.reopenMark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--rt-panel-surface);
+  border: 1px solid var(--rt-panel-line);
+  color: var(--rt-panel-accent);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.reopenMark:hover {
+  border-color: var(--rt-panel-accent);
+  background: color-mix(in srgb, var(--rt-panel-accent) 8%, var(--rt-panel-surface));
+}
+
+.reopenMark:focus-visible {
+  outline: 2px solid var(--rt-panel-accent);
+  outline-offset: 1px;
+}
+
+/* ---------- 左栏标题区：收起按钮 + 品牌标记 + 标题/说明 ---------- */
+
+/* 左栏整体跨两行；标题块在顶部，清单在下面填满。 */
+.leftColumn {
+  grid-area: left;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.leftHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--rt-pad);
+  min-width: 0;
+  padding: var(--rt-gutter) var(--rt-pad) var(--rt-gap) var(--rt-gutter);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-gap);
+  min-width: 0;
+}
+
+/* 收起/展开左栏的图标按钮：沿用宿主侧栏开关的分栏方框语言。
+   始终在左栏顶部最左侧原位；收起后左栏让出宽度，它仍在顶部可点回来。 */
+.panelToggle {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--rt-panel-fg-2);
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.panelToggle:hover {
+  color: var(--rt-panel-fg);
+  border-color: var(--rt-panel-line);
+  background: var(--rt-panel-surface);
+}
+
+.panelToggle[aria-expanded="false"] {
+  color: var(--rt-panel-accent);
+  background: color-mix(in srgb, var(--rt-panel-accent) 8%, transparent);
+}
+
+.panelToggle:focus-visible {
+  outline: 2px solid var(--rt-panel-accent);
+  outline-offset: 1px;
+}
+
+.mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--rt-panel-surface);
+  border: 1px solid var(--rt-panel-line);
+  color: var(--rt-panel-accent);
+}
+
+.headingText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+/* 标题行右侧操作组：工作区筛选 / 刷新 / 删除会议（由 RoundTableView 的
+   trailing 插槽放进会议标题行的同一水平带；窄屏折到下一行）。 */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-gap);
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.scopeWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--rt-panel-line);
+  border-radius: 9px;
+  background: var(--rt-panel-surface);
+  color: var(--rt-panel-fg-2);
+  transition: border-color 140ms ease;
+}
+
+.scopeWrap:focus-within {
+  border-color: var(--rt-panel-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rt-panel-accent) 18%, transparent);
+}
+
+.scope {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--rt-panel-fg);
+  font: inherit;
+  font-size: 12px;
+  height: 32px;
+  padding: 0 18px 0 0;
+  max-width: 220px;
+  cursor: pointer;
+  /* 自绘的下拉箭头，避免原生控件在不同主题下风格跳变。 */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--rt-panel-fg-2) 50%),
+    linear-gradient(135deg, var(--rt-panel-fg-2) 50%, transparent 50%);
+  background-position: right 8px center, right 4px center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  flex: none;
+  white-space: nowrap;
+  border-radius: 9px;
+  border: 1px solid var(--rt-panel-line);
+  background: var(--rt-panel-surface);
+  color: var(--rt-panel-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.refresh:hover {
+  border-color: var(--rt-panel-accent);
+  background: color-mix(in srgb, var(--rt-panel-accent) 8%, var(--rt-panel-surface));
+}
+
+/* 删除会议与刷新同尺寸同排，但 hover 走危险色，避免看起来像普通刷新操作。 */
+.destructive {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.destructive:hover {
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 6%, var(--rt-panel-surface));
+}
+
+.destructive:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.failed {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 11px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.list {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--rt-gap) var(--rt-pad) var(--rt-gutter) var(--rt-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px var(--rt-gap);
+}
+
+.listTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rt-panel-fg-2);
+}
+
+.listCount {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--rt-panel-surface);
+  border: 1px solid var(--rt-panel-line);
+  color: var(--rt-panel-fg-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.listEmpty {
+  padding: 18px 10px;
+  font-size: 12px;
+  color: var(--rt-panel-fg-2);
+}
+
+/* 一条会议 = 一张可点击的卡片：名称/来源为主行，状态为弱徽标，
+ * 元信息压到最低对比度；选中态用左侧 3px 品牌色轨 + 浅强调底，
+ * 不依赖颜色单通道（同时加粗名称、显示轨线）。 */
+.item {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name status'
+    'meta status'
+    'meta2 status';
+  align-items: start;
+  gap: 2px var(--rt-gap);
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  padding: 9px 10px 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rt-panel-fg);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.item:hover {
+  background: var(--rt-panel-surface);
+  border-color: color-mix(in srgb, var(--rt-panel-accent) 18%, transparent);
+}
+
+.item:focus-visible {
+  outline: none;
+  border-color: var(--rt-panel-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rt-panel-accent) 18%, transparent);
+}
+
+.itemActive,
+.itemActive:hover {
+  background: color-mix(in srgb, var(--rt-panel-accent) 9%, var(--dsw-alias-bg-base));
+  border-color: color-mix(in srgb, var(--rt-panel-accent) 38%, transparent);
+  box-shadow: inset 3px 0 0 var(--rt-panel-accent);
+}
+
+/* 已选中卡片被键盘聚焦时，保留左侧品牌轨的同时补回外环焦点（
+   .itemActive:hover 与 .item:focus-visible 特异性相同，必须显式合并）。 */
+.itemActive:focus-visible {
+  border-color: var(--rt-panel-accent);
+  box-shadow:
+    inset 3px 0 0 var(--rt-panel-accent),
+    0 0 0 3px color-mix(in srgb, var(--rt-panel-accent) 24%, transparent);
+}
+
+.itemTop {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.statusDotActive,
+.statusDotEnded {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--rt-panel-accent);
+}
+
+.statusDotEnded {
+  background: var(--rt-panel-fg-2);
+  opacity: 0.55;
+}
+
+.itemName {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--rt-panel-fg);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.itemMeta {
+  grid-area: meta;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--rt-panel-fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 第二条 meta 复用同样的排版，落在第三行。 */
+.itemMeta + .itemMeta {
+  grid-area: meta2;
+}
+
+.status {
+  grid-area: status;
+  align-self: start;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--rt-panel-line);
+  color: var(--rt-panel-fg-2);
+  white-space: nowrap;
+}
+
+/* 进行中的会议用强调色轻点，提醒用户这场仍可回到对话里继续。 */
+.status:not(.statusEnded):not(.statusMuted) {
+  color: var(--rt-panel-accent);
+  border-color: color-mix(in srgb, var(--rt-panel-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--rt-panel-accent) 7%, transparent);
+}
+
+/* 预算耗尽、自动闭麦：仍可补预算恢复，用警告色与"进行中"/"已结束"区分。 */
+.statusMuted {
+  color: var(--dsw-alias-state-warn-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent);
+}
+
+/* 已结束的会议把徽标压暗，避免和进行中的抢注意力。 */
+.statusEnded {
+  border-color: var(--rt-panel-line);
+  color: var(--rt-panel-fg-2);
+  opacity: 0.78;
+}
+
+/* ---------- 右侧拓扑（复用 RoundTableView） ---------- */
+
+.detail {
+  grid-area: detail;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+}
+
+.detailError {
+  flex: none;
+  margin: var(--rt-gap) var(--rt-gutter) 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 6%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+}
+
+.detailView {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* RoundTableView 自己的根节点是 height:100%，这里让它撑满这块 flex 区域。 */
+.detailView > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 窄屏：把左栏压窄，保证拓扑画布还有可用宽度。收起态的网格规则在上面，
+   这里只改展开态，不覆盖 data-left-open="false" 的单列布局。 */
+@media (max-width: 1180px) {
+  .root[data-left-open="true"] {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .root[data-left-open="true"] {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+
+  .itemMeta + .itemMeta {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .refresh,
+  .scopeWrap {
+    transition: none;
+  }
+}
