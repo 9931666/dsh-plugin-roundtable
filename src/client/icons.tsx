@@ -137,8 +137,27 @@ export function InlineIcon({ name, size = 14 }: { name: IconName; size?: number 
  * 宿主 `sidebar.panellist` 的 owner share 是 `{ size, active }`：宽栏传 16、
  * 窄栏（56px 轨道）传 18，所以这里跟随 owner.size（缺省 16），不能写死 ——
  * 写死会在折叠态里明显偏小。颜色走 currentColor，随主题与选中态变化。
+ *
+ * 图形：六个实心圆球均匀围成一圈（圆桌的六个席位）。圆心位于半径 5 的
+ * 正六边形上，球半径 1.9，相邻球心距 5，间距一致；16×16 网格与宿主图标对齐。
  */
 export function RoundTableSidebarIcon(owner: { size?: number } = {}): React.JSX.Element {
   const size = typeof owner.size === 'number' && owner.size > 0 ? owner.size : 16
-  return <InlineIcon name="roundtable" size={size} />
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="8" cy="3" r="1.9" />
+      <circle cx="12.33" cy="5.5" r="1.9" />
+      <circle cx="12.33" cy="10.5" r="1.9" />
+      <circle cx="8" cy="13" r="1.9" />
+      <circle cx="3.67" cy="10.5" r="1.9" />
+      <circle cx="3.67" cy="5.5" r="1.9" />
+    </svg>
+  )
 }

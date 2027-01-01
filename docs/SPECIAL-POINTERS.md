@@ -11,8 +11,8 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**361/361 测试通过**；本地构建、compatibility 45/45、verify-package --strict 22/22、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）；面板内设置宽版铺满，UI 槽位注册加冲突隔离（占用时成对换后缀、单席位失败不拖垮 `apply`）。
-- **插件图标**：仓库根 `icon.svg`（用户定稿：**六个黑色圆球均匀围成一圈**，36×36 viewBox、透明底、纯矢量；球半径 4、圆心半径 11，六球等距）；`package.json` 的 `icon`、`exports["./icon"]`、`files` 均已登记。**注意**：插件管理器在进程内缓存包元数据/图标，外部修改 `package.json`/图标后，页面上的「刷新」不会重读——需重启 DSH（或完成一次插件管理操作）后再刷新插件页。
+- **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**363/363 测试通过**；本地构建、compatibility 45/45、verify-package --strict 22/22、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）；面板内设置宽版铺满，UI 槽位注册加冲突隔离（占用时成对换后缀、单席位失败不拖垮 `apply`）。
+- **插件图标**：仓库根 `icon.png` 保留用户原 GPT 生成的彩色围桌图（512×512 透明 PNG，158 KB，≤256 KiB）；`package.json` 的 `icon`、`exports["./icon"]`、`files` 均已登记。**左侧导航「圆桌会议」入口**的图标在 `src/client/icons.tsx` 的 `RoundTableSidebarIcon`：六个实心圆球等距围成一圈（16×16 网格，圆心半径 5、球半径 1.9，`currentColor` 跟随主题），与包图标分开维护；「会议设置」入口仍用滑杆图标。**注意**：插件管理器在进程内缓存包元数据/图标，外部修改 `package.json`/图标后，页面上的「刷新」不会重读——需重启 DSH（或完成一次插件管理操作）后再刷新插件页。
 - **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 `656e021`；M2 `943bfc3`；M3 `86fcaf2`；M4 `012f885`；M5 `ed45822`；M6 `e1b0faf`；M7 已完成并包含在本轮本地提交中，本地 tag `v1.0.0-rc.21`（以 `git log`/`git tag` 为准）。**未 push、未 npm publish**。
 - **升级计划（已完成记录）**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。v2 是 rc.21 的权威设计记录；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
@@ -207,7 +207,7 @@ npm pack
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
 - 客户端改动：构建后刷新页面；宿主半体（`inject`/事件/RPC 通道/script）改动需要重启 DSH。
-- 当前基线：361/361 测试通过（rc.21 基线 356 项 + 2027-01-01 左侧会议设置面板追加 `test/setup-panel-settings.test.mjs` 3 项 + 槽位冲突/失败隔离 2 项 `test/client-entries.test.mjs`；M6 为 `test/m6-kb-guard.test.mjs` 10 项 + `test/m6-kb-index.test.mjs` 6 项）。在 Windows 沙箱下工具库适配器测试会因 `spawn EPERM` 无法起子进程，需在允许子进程管道的环境（完整权限）跑全量测试。
+- 当前基线：363/363 测试通过（rc.21 基线 356 项 + 2027-01-01 左侧会议设置面板追加 `test/setup-panel-settings.test.mjs` 3 项 + 槽位冲突/失败隔离 2 项 `test/client-entries.test.mjs` + 品牌图标 2 项 `test/brand-icon.test.mjs`；M6 为 `test/m6-kb-guard.test.mjs` 10 项 + `test/m6-kb-index.test.mjs` 6 项）。在 Windows 沙箱下工具库适配器测试会因 `spawn EPERM` 无法起子进程，需在允许子进程管道的环境（完整权限）跑全量测试。
 - 本机 `DSH_HOME`/profile 可能在别处，先读 `package.json` / `src/version.ts`，别信旧文档里的路径。
 
 ---
@@ -230,7 +230,7 @@ npm pack
 
 ## 7. rc.21 交付状态（已完成）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1–M7 全部完成；最终验证：双端 typecheck、**361/361** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 22/22。版本 `1.0.0-rc.21`，本地 commit `feat: rc.21 M7 docs and release` 与 tag `v1.0.0-rc.21` 已准备；**未 push、未 npm publish**。
+> **进度更新（2027-01-01）**：M1–M7 全部完成；最终验证：双端 typecheck、**363/363** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 22/22。版本 `1.0.0-rc.21`，本地 commit `feat: rc.21 M7 docs and release` 与 tag `v1.0.0-rc.21` 已准备；**未 push、未 npm publish**。
 >
 > **2027-01-01 追加 UI**：左侧「会议设置」面板底部复用设置页 `RoundTableSettings` 的全部设置分组（默认模式/预算、入口、面板、工具库、提示词、路由偏好、角色预设、阵容、反馈、保存设置）；设置页入口开关文案改为「在左侧显示「会议设置」」，偏好键仍为 `setupEntryEnabled`，关掉后侧边栏入口与面板一起消失。左侧面板与设置页共用同一实现和保存逻辑，改完点「保存设置」即生效；客户端改动构建后刷新页面即可。
 >
