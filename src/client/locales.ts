@@ -267,6 +267,8 @@ export type RoundTableKey =
   | 'setupPendingBadge'
   | 'setupPendingCount'
   | 'setupPanelHint'
+  | 'setupPanelSettingsTitle'
+  | 'setupPanelSettingsHint'
   | 'setupEmptyPanel'
   | 'setupLoading'
   | 'setupLoadFailed'
@@ -798,12 +800,14 @@ export const zh: Record<RoundTableKey, string> = {
   managePresetLabel: '角色预设',
   managePresetPlaceholder: '选择预设自动填充',
   managePresetEmpty: '还没有预设：去「设置 → 圆桌会议 → 角色预设」新建一个。',
-  settingsSetupEntry: '会议设置入口',
-  settingsSetupEntryHint: '侧边栏的「会议设置」入口：查看待确认草案与最近一次已确认设置。全局浮层不受这个开关影响。',
+  settingsSetupEntry: '在左侧显示「会议设置」',
+  settingsSetupEntryHint: '控制左侧导航栏的「会议设置」入口：其中包含待确认草案、最近一次已确认设置，以及圆桌会议的基础设置。全局浮层不受这个开关影响。',
   setupSidebarEntry: '会议设置',
   setupPendingBadge: '待确认',
   setupPendingCount: '{n} 个待确认',
-  setupPanelHint: '这里显示待确认草案与最近一次已确认设置；阵容与目标只读，要改请用「仍需修改」告诉主持人。',
+  setupPanelHint: '这里显示待确认草案与最近一次已确认设置（阵容与目标只读，要改请用「仍需修改」）；下方可直接调整圆桌基础设置。',
+  setupPanelSettingsTitle: '圆桌会议设置',
+  setupPanelSettingsHint: '与设置页「圆桌会议」相同的基础设置，可在这里直接调整；修改后点下方「保存设置」生效。',
   setupEmptyPanel: '暂无待确认草案，也没有最近确认的设置。',
   setupLoading: '正在读取会议设置…',
   setupLoadFailed: '读取待确认草案失败',
@@ -1329,12 +1333,14 @@ export const en: Record<RoundTableKey, string> = {
   managePresetLabel: 'Role preset',
   managePresetPlaceholder: 'Pick a preset to autofill',
   managePresetEmpty: 'No presets yet — create one under Settings → RoundTable → Role presets.',
-  settingsSetupEntry: 'Meeting setup entry',
-  settingsSetupEntryHint: 'Sidebar "Meeting setup" entry for pending drafts and the last confirmed setup. The global overlay is unaffected by this switch.',
+  settingsSetupEntry: 'Show "Meeting setup" in the sidebar',
+  settingsSetupEntryHint: 'Controls the sidebar "Meeting setup" entry, which contains pending drafts, the latest confirmed setup, and roundtable preferences. The global overlay is unaffected by this switch.',
   setupSidebarEntry: 'Meeting setup',
   setupPendingBadge: 'Pending',
   setupPendingCount: '{n} pending',
-  setupPanelHint: 'Pending drafts and the last confirmed setup. Roster and goal are read-only; use "Needs revision" to tell the captain.',
+  setupPanelHint: 'Pending drafts and the last confirmed setup (roster and goal are read-only; use "Needs revision" to tell the captain). Roundtable preferences can be adjusted below.',
+  setupPanelSettingsTitle: 'Roundtable settings',
+  setupPanelSettingsHint: 'The same preferences as the Roundtable section in Settings. Adjust them here and click "Save settings" below to apply.',
   setupEmptyPanel: 'No pending draft and no recently confirmed setup.',
   setupLoading: 'Loading meeting setup…',
   setupLoadFailed: 'Failed to load pending drafts',

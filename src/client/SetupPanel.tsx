@@ -14,6 +14,7 @@ import type * as React from 'react'
 import type { RpcCaller } from './wire.ts'
 import { useSetupStore } from './setup-store.ts'
 import { SetupCard } from './SetupCard.tsx'
+import { RoundTableSettings } from './RoundTableSettings.tsx'
 import { InlineIcon } from './icons.tsx'
 import styles from './SetupCard.module.css'
 
@@ -80,6 +81,15 @@ export function SetupPanel(props: SetupPanelProps): React.JSX.Element {
           {t('setupLoadFailed')}：{state.error}
         </div>
       ) : null}
+
+      {/* 圆桌会议基础设置（与设置页「圆桌会议」同一组件）：待确认卡下方直接调参。 */}
+      <div className={styles.settingsSection}>
+        <div className={styles.settingsSectionHead}>
+          <div className={styles.settingsSectionTitle}>{t('setupPanelSettingsTitle')}</div>
+          <div className={styles.settingsSectionHint}>{t('setupPanelSettingsHint')}</div>
+        </div>
+        <RoundTableSettings rpc={rpc} t={t} />
+      </div>
     </div>
   )
 }

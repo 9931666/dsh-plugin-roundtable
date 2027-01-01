@@ -842,6 +842,31 @@
   font-size: 12px;
 }
 
+/* 会议设置面板底部的圆桌基础设置（复用 RoundTableSettings）。 */
+.settingsSection {
+  max-width: 1220px;
+  margin: 32px auto 0;
+  padding-top: 24px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.settingsSectionHead {
+  margin-bottom: 4px;
+}
+
+.settingsSectionTitle {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.settingsSectionHint {
+  margin-top: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .iconWrap {
   position: relative;
   display: inline-flex;
