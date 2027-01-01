@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
-import type { RpcCaller, RoundTablePrefs, WireFeedbackEntry, WireProviderOption, WireRolePreset, WireRoleSquad } from './wire.ts'
+import type { RpcCaller, RoundTablePrefs, WireFeedbackEntry, WireProviderOption, WireRolePreset, WireRoleSquad, WireRoutingPreference } from './wire.ts'
 import { InlineIcon } from './icons.tsx'
 import { ToolLibrarySettings } from './ToolLibrarySettings.tsx'
 import { PromptSettings } from './PromptSettings.tsx'
@@ -93,6 +93,9 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
     model: '',
   })
   const [presetNotice, setPresetNotice] = useState<'saved' | 'failed' | 'invalid' | 'limit' | null>(null)
+  // M5 路由偏好：与角色/阵容预设一样，改动即时落库，不依赖底部「保存设置」。
+  // 否则用户点完规则表单里的「保存规则」再刷新页面，规则会从本地状态里消失。
+  const [routingNotice, setRoutingNotice] = useState<'saved' | 'failed' | null>(null)
   // B3+ 阵容预设：与角色预设同一套做法，只是每条含多位成员。
   const [squadFormOpen, setSquadFormOpen] = useState(false)
   const [editingSquadId, setEditingSquadId] = useState<string | null>(null)
@@ -285,6 +288,19 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
     enqueuePrefsWrite(
       (current) => ({ ...current, rolePresets: next }),
       (ok) => setPresetNotice(ok ? 'saved' : 'failed'),
+    )
+  }
+
+  /** 写入整份偏好（含新的 routingPreferences），经队列串行化。 */
+  const persistRouting = (next: WireRoutingPreference[]): void => {
+    if (prefs === null) return
+    // 先更新本地与 ref，让列表/启停立即反映；再进入串行队列，避免和底部保存、
+    // 角色预设、阵容写入互相覆盖。
+    patch({ routingPreferences: next })
+    setRoutingNotice(null)
+    enqueuePrefsWrite(
+      (current) => ({ ...current, routingPreferences: next }),
+      (ok) => setRoutingNotice(ok ? 'saved' : 'failed'),
     )
   }
 
@@ -626,7 +642,8 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
         t={t}
         providers={providers}
         value={prefs.routingPreferences ?? []}
-        onChange={(next) => patch({ routingPreferences: next })}
+        onChange={persistRouting}
+        saveNotice={routingNotice}
       />
       <div className={styles.sectionDivider} />
       <div className={styles.field}>

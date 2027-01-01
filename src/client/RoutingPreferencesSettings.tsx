@@ -3,8 +3,8 @@
  *
  * 给主持人的预写规则：属性标签 + 解释说明 + 希望专家模型路由（provider/model，
  * 可选 reasoning effort）。模型下拉复用宿主 `roundtable/models.list` 目录；
- * 插件不管理端口、base URL 或密钥。规则可增删、可启停，改动经底部「保存」
- * 写入偏好；本组件只编辑本地值，不直接发写请求。
+ * 插件不管理端口、base URL 或密钥。规则可增删、可启停；本组件只编辑本地值，
+ * 每次 onChange 由父组件立即写回偏好（与角色/阵容预设一致），刷新后仍在。
  *
  * @module @y9931666/dsh-plugin-roundtable/client/RoutingPreferencesSettings
  */
@@ -24,6 +24,7 @@ export interface RoutingPreferencesSettingsProps {
   providers: readonly WireProviderOption[]
   value?: readonly WireRoutingPreference[]
   onChange: (next: WireRoutingPreference[]) => void
+  saveNotice?: 'saved' | 'failed' | null
 }
 
 interface RuleDraft {
@@ -37,7 +38,7 @@ interface RuleDraft {
 const EMPTY_DRAFT: RuleDraft = { tag: '', description: '', provider: '', model: '', reasoningEffort: '' }
 
 export function RoutingPreferencesSettings(props: RoutingPreferencesSettingsProps): React.JSX.Element {
-  const { t, providers, onChange } = props
+  const { t, providers, onChange, saveNotice } = props
   const rules: WireRoutingPreference[] = Array.isArray(props.value) ? [...props.value] : []
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -244,6 +245,8 @@ export function RoutingPreferencesSettings(props: RoutingPreferencesSettingsProp
         {notice === 'limit' ? (
           <span className={styles.failed}>{t('routingLimit').replace('{max}', String(ROUTING_PREFERENCE_MAX))}</span>
         ) : null}
+        {saveNotice === 'saved' ? <span className={styles.saved}>{t('routingSaved')}</span> : null}
+        {saveNotice === 'failed' ? <span className={styles.failed}>{t('routingSaveFailed')}</span> : null}
       </div>
     </>
   )

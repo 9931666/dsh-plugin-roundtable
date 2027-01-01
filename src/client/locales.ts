@@ -531,6 +531,8 @@ export type RoundTableKey =
   | 'routingLimit'
   | 'routingTruncated'
   | 'routingSaveHint'
+  | 'routingSaved'
+  | 'routingSaveFailed'
   | 'setupPerExpertPrompts'
   | 'setupInheritSharedPrompts'
   | 'setupExpertPromptOverride'
@@ -1069,7 +1071,9 @@ export const zh: Record<RoundTableKey, string> = {
   routingInvalid: '属性标签、解释说明、provider 与 model 都不能为空',
   routingLimit: '最多 {max} 条路由规则',
   routingTruncated: '当前启用规则渲染后已超出主持人提示预算（{max} 字符），超出的 {omitted} 条会被截断；请精简或停用部分规则。',
-  routingSaveHint: '修改后点击页面底部「保存」生效；新会议需在设置卡的高级区开启「路由偏好」才会把规则注入主持人提示。',
+  routingSaveHint: '新增、编辑、启停或删除规则后会立即保存；新会议需在设置卡的高级区开启「路由偏好」才会把规则注入主持人提示。',
+  routingSaved: '规则已保存',
+  routingSaveFailed: '规则保存失败',
   setupPerExpertPrompts: '逐专家提示词覆盖',
   setupInheritSharedPrompts: '继承共用提示词',
   setupExpertPromptOverride: '覆盖本场选择',
@@ -1602,7 +1606,9 @@ export const en: Record<RoundTableKey, string> = {
   routingInvalid: 'Tag, description, provider and model are all required',
   routingLimit: 'At most {max} routing rules',
   routingTruncated: 'Enabled rules now exceed the captain prompt budget ({max} chars); {omitted} rule(s) will be truncated. Shorten or disable some rules.',
-  routingSaveHint: 'Click the page-level Save button to persist changes. New meetings must enable "Routing preferences" in the advanced section of the setup card before the rules are injected into the captain prompt.',
+  routingSaveHint: 'Adding, editing, toggling or deleting a rule saves it immediately. New meetings must enable "Routing preferences" in the advanced section of the setup card before the rules are injected into the captain prompt.',
+  routingSaved: 'Rule saved',
+  routingSaveFailed: 'Failed to save rule',
   setupPerExpertPrompts: 'Per-expert prompt overrides',
   setupInheritSharedPrompts: 'Inherit shared prompts',
   setupExpertPromptOverride: 'Override this meeting',
