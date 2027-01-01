@@ -1502,13 +1502,18 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
 
   ctx.tools.register(defineTool({
     name: 'roundtable_request_decision',
-    description: 'Pause the meeting and ask the human for a decision (Human-in-the-loop). The user picks one option or types their own. The meeting turn blocks until the user answers; the answer is then returned to you. Use for real forks or disagreements the experts cannot settle.',
+    description: 'Pause the meeting and ask the human for a decision (Human-in-the-loop). The user picks one option or types their own; the turn blocks until answered. scope="direction" (default) is only for critical direction forks: work path, budget/goal, roster/topology, KB scope, or changing the conclusion; ordinary factual Q&A and formatting confirmations are not critical. If the meeting\'s direction gate is off, direction requests are refused — decide within the goal and budget and proceed. scope="review" is only for mandatory human approvals (e.g. starting 针锋相对) and is never blocked by that gate.',
     parameters: {
       question: { type: 'string', required: true, description: 'The decision to put to the user (e.g. "架构方案 A 还是 B？").' },
       options: {
         type: 'array',
         items: { type: 'string' },
         description: 'Option labels (e.g. ["方案 A：模块化", "方案 B：一体化"]). The user may also type a custom answer.',
+      },
+      scope: {
+        type: 'string',
+        enum: ['direction', 'review'],
+        description: 'direction (default): critical direction fork, refused when this meeting\'s gate is off. review: mandatory human approval (e.g. starting 针锋相对), never blocked by that gate.',
       },
       claim_ids: {
         type: 'array',
@@ -1552,6 +1557,16 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const captain = requireCaptain(exec)
       const stateRoot = stateRootOf(workspaceOf(captain), config.stateDir)
       const located = await locateCaptainMeeting(stateRoot, captain.id)
+      const requestedScope = args.scope
+      if (requestedScope !== undefined && requestedScope !== 'direction' && requestedScope !== 'review') {
+        throw new Error('scope must be "direction" or "review"')
+      }
+      const scope = requestedScope ?? 'direction'
+      // M3：方向决策开关只拦普通方向类请示；缺失 advanced 的旧会议按默认开启。
+      // scope=review 是强制人工审批，不能被“AI 自主推进”吞掉。
+      if (scope === 'direction' && located.advanced?.directionGate === false) {
+        throw new Error('direction decision gate is off for this meeting: roundtable_request_decision(scope="direction") is blocked — decide within the meeting goal and budget and proceed. Only mandatory human approvals may use scope="review".')
+      }
       const multiSelect = args.multi_select === true
       const question = String(args.question ?? '').trim()
       if (question === '') throw new Error('question must not be empty')
@@ -1569,6 +1584,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         options: optionLabels,
         status: 'pending',
         ts: Date.now(),
+        scope,
         ...(claimIds.length > 0 ? { claimIds } : {}),
       }
       await withCaptainLock(stateRoot, located.id, captain.id, 'request decisions', async (fresh) => {

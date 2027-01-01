@@ -108,6 +108,13 @@ export interface MeetingUtterance {
   ts: number
 }
 
+/** Scope of a human decision card (rc.21 M3).
+ *
+ * `direction` 是普通方向类请示，受本场方向决策开关约束；`review` 专用于
+ * 强制人工审批（如启动针锋相对评审），不受该开关拦截。旧记录缺失时按
+ * `direction` 处理。 */
+export type DecisionScope = 'direction' | 'review'
+
 /** One human decision requested by the captain. */
 export interface MeetingDecision {
   id: string
@@ -118,6 +125,8 @@ export interface MeetingDecision {
   customAnswer?: string
   status: 'pending' | 'resolved'
   ts: number
+  /** 决策范围（rc.21 M3）；旧记录缺失 = `direction`。 */
+  scope?: DecisionScope
   /**
    * 这张卡在裁决的**主张 id**（决策账本，schema v2 新增）。
    *

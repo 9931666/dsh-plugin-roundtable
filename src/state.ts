@@ -215,9 +215,13 @@ function withMeetingDefaults(meeting: Meeting): Meeting {
   if (typeof meeting.charter !== 'string') meeting.charter = ''
   // v2：决策卡的 `claimIds` 可能缺失或含脏值；滤掉非字符串，避免脏 id 进裁决匹配。
   for (const decision of meeting.decisions) {
-    if (!Array.isArray(decision.claimIds)) continue
-    decision.claimIds = decision.claimIds.filter((id) => typeof id === 'string' && id !== '')
-    if (decision.claimIds.length === 0) delete decision.claimIds
+    if (Array.isArray(decision.claimIds)) {
+      decision.claimIds = decision.claimIds.filter((id) => typeof id === 'string' && id !== '')
+      if (decision.claimIds.length === 0) delete decision.claimIds
+    }
+    if (decision.scope !== undefined && decision.scope !== 'direction' && decision.scope !== 'review') {
+      delete decision.scope
+    }
   }
   const budget = meeting.budget as Partial<Meeting['budget']> | undefined
   meeting.budget = {

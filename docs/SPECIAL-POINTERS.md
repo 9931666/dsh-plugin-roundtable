@@ -3,7 +3,7 @@
 > **最后更新**：2027-01-01
 > **适用**：当前工作副本 `1.0.0-rc.20`（宿主 `DeepSeek Harness 0.4.0-rc.2`），以及正在进行的 `1.0.0-rc.21` 升级。
 > **用法**：**先读本文件，再读本次升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
-> **进度**：rc.21 的 **M1、M2 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI）；M3–M7 与版本/发布文档仍待做。
+> **进度**：rc.21 的 **M1、M2、M3 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词）；M4–M7 与版本/发布文档仍待做。
 
 ---
 
@@ -11,8 +11,8 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：`1.0.0-rc.20`（M1/M2 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**317/317 测试通过**。
-- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已在本地完成（见最新提交）。
+- **当前版本号**：`1.0.0-rc.20`（M1/M2/M3 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**323/323 测试通过**。
+- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已提交 `943bfc3`；M3 已完成并包含在本轮本地提交中。
 - **正在进行的升级**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。**v2 是当前权威设计**；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
 - **HANDOVER.md 也已过时**：停在 rc.19 / 0.3.0-rc.4；只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以 `package.json`、`src/version.ts`、v2 文档为准。
@@ -69,6 +69,7 @@
 | 红队评审 / 针锋相对 | `src/review-split.ts`、`src/tools.ts` 的 review 工具、`RoundTableView.tsx` 评审弹窗 |
 | 知识库打开/列表/缓存摘要 | `src/kb-digest.ts`、`src/tools.ts` 的 `roundtable_kb_digest`、`src/client/RoundTableView.tsx` KB 面板 |
 | 决策账本 | `src/claims.ts`、`src/claim-verdict.ts`、`src/authority.ts`、`src/tools.ts` |
+| 方向决策开关（M3 已完成） | `src/tools.ts` 的 `roundtable_request_decision`（`scope`/gate）、`src/prompt.ts`（主持人 usage）、`src/types.ts`（`DecisionScope`）、`src/preferences.ts`（`meetingDefaults.directionGate`） |
 | 预算/活动回合 | `src/budget.ts` |
 | 导出（brief/full） | `src/decision-brief.ts`、`src/tools.ts` 的 export 工具 |
 | 客户端类型 / wire 格式 | `src/client/wire.ts`、`src/types.ts`、`src/client/ui-slots-anchor.d.ts` |
@@ -79,6 +80,7 @@
 
 - ✅ **M1 已实现**：服务端 `src/plan-session.ts`；客户端 `src/client/SetupCard.tsx`、`SetupOverlay.tsx`、`SetupPanel.tsx`、`setup-store.ts`、`SetupCard.module.css`；schema v3 与 `meetingDefaults` / `setupEntryEnabled` 偏好。
 - ✅ **M2 已实现**：服务端 `src/tool-library.ts`、`src/tool-policy.ts`，`roundtable_tool_call` / `roundtable_tool_save` 工具与 tools.* RPC；客户端 `src/client/ToolLibrarySettings.tsx` + 会议卡工具选择/逐专家覆盖；`toolDefaults` 偏好；`docs/TOOL-ADAPTER-SPEC.md`。
+- ✅ **M3 已实现**：`meetingDefaults.directionGate` 默认开、单场 `Meeting.advanced.directionGate` 可覆盖（M1 已预置）；`roundtable_request_decision` 新增可选 `scope`（`direction` 默认 / `review`）并记录到 `MeetingDecision.scope`；单场关闭时硬拒方向类且不写待处理决策/不弹卡，`scope=review` 强制人工审批照常放行；主持人 usage 与工具说明补齐关键方向边界。旧会议缺失 `advanced` 仍按开启处理；测试 `test/m3-decision-gate.test.mjs`。
 - ⏳ **后续里程碑**：服务端 `src/prompt-assets.ts`、`src/routing-preferences.ts`、`src/kb-read.ts`、`src/kb-index.ts`；客户端 `PromptSettings.tsx`；官方提示词资源 `prompts/official/manifest.json` + `prompts/official/*.md`（需加入 `package.json.files`）。
 
 ---
@@ -97,7 +99,7 @@
 - 知识库：`roundtable_kb_digest`
 - 评审：`roundtable_start_review`、`roundtable_collect_review`、`roundtable_finish_review`、`roundtable_export_review`、`roundtable_export_meeting`
 
-当前 `roundtable_plan_meeting` 的做法：`ctx.userQuestions.ask({ questions: [{ intent: { kind: 'plan-review', approve: '确定开始' }, detail: 整张 Markdown 卡 }] })`，阻塞等回答。v2 要把它改成**优先走插件自己的待确认草案 + 三栏卡**，同时保留 `userQuestions` 兜底。确认标签常量在 `src/plan.ts`：`PLAN_APPROVE_LABEL = '确定开始'`、`PLAN_REVISE_LABEL = '仍需修改'`。
+当前 `roundtable_plan_meeting`（M1 已完成）**优先走插件自己的待确认草案 + 三栏卡**，无 Web 心跳时保留 `userQuestions` Markdown 卡兜底。确认标签常量在 `src/plan.ts`：`PLAN_APPROVE_LABEL = '确定开始'`、`PLAN_REVISE_LABEL = '仍需修改'`。
 
 ### 3.2 `src/client/RoundTableView.tsx`
 
@@ -125,13 +127,13 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 - 写：`normalizePreferences(layer, base)` 逐字段净化，新增字段必须同时加进接口、`defaultPreferences`、`normalizePreferences`（以及必要的 sanitize）。
 - 客户端设置页走 RPC `roundtable/prefs.get` / `prefs.set`。
 - 当前已有字段包括：`defaultMode`、`maxRounds`、`maxTokens`、`showAllMeetings`、`expertMaxTokens`、`expertMaxOpinions`、`feedbackEnabled`、`skillDelivery`、`hiddenPanels`、`legendHidden`、`sidebarEntryEnabled`、`conversationTabEnabled`、`setupEntryEnabled`、`meetingDefaults`、`toolDefaults`、`rolePresets`、`squads`。
-- v2 后续里程碑还要新增：`routingPreferences`、`promptDefaults` 等，详见 v2 §3.1；`meetingDefaults`（M1）与 `toolDefaults`（M2）已落地。
+- v2 后续里程碑还要新增：`routingPreferences`、`promptDefaults` 等，详见 v2 §3.1；`meetingDefaults`（M1，其中 `directionGate` 在 M3 接入实际拦截）与 `toolDefaults`（M2）已落地。
 
 ### 3.5 会议状态 `src/state.ts` / `src/types.ts`
 
 - 状态根：`<工作区>\.roundtable\<meetingId>\`（`stateDir` 默认 `.roundtable`）。
 - 文件：`meeting.json`（核心记录）、`transcript.jsonl`（追加发言）、`claims.jsonl`（账本）、`review.json`（评审）、`kb-digest.json`、`user-actions.jsonl`、`export*.md`。
-- `CURRENT_MEETING_SCHEMA_VERSION` 当前是 **2**；`normalizeMeeting()` 读取时迁移；改数据形状要递增版本 + 加迁移 + 测试。v2 计划升 **3**（2→3 恒等），新字段可选，旧会议保持可用。
+- `CURRENT_MEETING_SCHEMA_VERSION` 当前是 **3**（M1 已升，2→3 恒等迁移）；`normalizeMeeting()` 读取时迁移；改数据形状要递增版本 + 加迁移 + 测试。M3 只新增可选的 `MeetingDecision.scope`（旧记录缺失按 `direction`，不补写业务字段；非法值读时清理），未再升 schema。
 - 会议读写/锁在 `src/state.ts`；账本/claims 读写也在 `src/state.ts`。
 
 ### 3.6 RPC
@@ -197,7 +199,7 @@ node scripts/verify-package.mjs --strict
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
 - 客户端改动：构建后刷新页面；宿主半体（`inject`/事件/RPC 通道/script）改动需要重启 DSH。
-- 当前基线：317/317 测试通过（含 rc.21 M1/M2 新增测试）。
+- 当前基线：323/323 测试通过（含 rc.21 M1/M2/M3 新增测试）。
 - 本机 `DSH_HOME`/profile 可能在别处，先读 `package.json` / `src/version.ts`，别信旧文档里的路径。
 
 ---
@@ -219,7 +221,7 @@ node scripts/verify-package.mjs --strict
 
 ## 7. 当前升级任务（rc.21）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1、M2 已完成并本地验证（双端 typecheck、317 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M3 方向决策开关开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
+> **进度更新（2027-01-01）**：M1、M2、M3 已完成；M3 已本地验证（双端 typecheck、323 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M4 提示词系统 + 红队风格开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
 
 - **权威计划**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。
@@ -244,4 +246,4 @@ node scripts/verify-package.mjs --strict
 
 ## 8. 一句话上手
 
-> 用户说继续升级 → 读 v2 → 按 M1 开始改 → 只读相关文件 → 每次改完跑 typecheck/测试 → 不 push、不 publish → 交付时更新 `docs/SPECIAL-POINTERS.md` 与 `AGENTS.md`。
+> 用户说继续升级 → 读 v2 → 从 §5 第一个未完成里程碑开始 → 只读相关文件 → 每次改完跑 typecheck/测试 → 不 push、不 publish → 交付时更新 `docs/SPECIAL-POINTERS.md` 与 `AGENTS.md`。

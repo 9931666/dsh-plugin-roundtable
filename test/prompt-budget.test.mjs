@@ -79,7 +79,9 @@ test('工具 description 总量上限：工具 schema 同样随每次请求下�
   // 与 `roundtable_tool_save`（AI 建工具入口）。两条 description 已压到必要限度，
   // 总量从 12692 涨到 13790 —— 它们让“工具库”从摆设变成可调用能力，因此把上限
   // 从 12900 调到 13900 留一点余量。再新增工具前仍必须先问：能否并进现有参数？
-  assert.ok(total <= 13_900, `工具 description 总量涨到 ${total} 字符（上限 13900），见 scripts/prompt-budget.mjs`)
+  // 2027-01-01 rc.21 M3：v2 §2.3 要求把方向类边界与 scope 例外写进工具说明，
+  // 并新增 scope 参数；request_decision 的说明因此变长。上限随 M3 调到 14500。
+  assert.ok(total <= 14_500, `工具 description 总量涨到 ${total} 字符（上限 14500），见 scripts/prompt-budget.mjs`)
 })
 
 test('charter 体积上限：它进入每一位专家的 persona', () => {
