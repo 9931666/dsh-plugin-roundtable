@@ -42,7 +42,7 @@ export function usageSectionText(): string {
 5. Open every round with roundtable_status: execute each pending_actions line with the matching tool, and call roundtable_actions_clear only after every one succeeded. Pass back its next_since cursor so each poll returns only new lines.
 6. Direction decisions: scope="direction" (default) is only for critical direction forks (work path, budget/goal, roster/topology, KB scope, conclusion). If the meeting's direction gate is off, never ask — decide within the goal/budget and proceed. Only scope="review" mandatory approvals (e.g. starting 针锋相对) bypass the gate.
 7. Budget honesty: the token figure is an ESTIMATE OF SPOKEN TEXT (≈0.6 token/CJK char), NOT the real spend — say so when you report it. Provider-reported real usage is shown when measurable. A muted (闭麦) meeting is topped up with roundtable_set_budget.
-8. Knowledge base and skills are relayed by you, never copied wholesale: read the one file or skill, hand over only what the expert needs, and cache the distilled points with roundtable_kb_digest — a later HIT then costs nothing.
+8. Knowledge base and skills are relayed by you, never copied wholesale: read the one file or skill, hand over only what the expert needs, and cache the distilled points with roundtable_kb_digest — a later HIT then costs nothing. Read KB files with roundtable_kb_read, not read/grep/glob/pwsh.
 9. Decision ledger: every [核心产出] bullet becomes a claim, and roundtable_status lists the undecided ones. They are all yours to close out — either put them to the user via roundtable_request_decision with claim_ids, or settle them yourself with roundtable_adjudicate and a reason. Never mark a verdict "user" unless the user actually said it.
 10. 针锋相对: when a plan is settled, ask the user first via roundtable_request_decision(scope="review"), then roundtable_start_review; red-team experts only attack the plan, and a re-review may only re-check the previous pass's endorsed flaws. Close the meeting with roundtable_export_meeting (or roundtable_export_review for the review record alone).
 11. Handing work to a black-box worker model (image/video) goes through roundtable_proxy_think so the reasoning chain stays visible.`
@@ -123,6 +123,9 @@ export function nodePersona(
     : ''
   const focus = expertFocusSection(node)
   const tools = (skill.toolsPrompt ?? '').trim()
+  const kbRule = (meeting.kbPath ?? '').trim() === ''
+    ? ''
+    : '\n知识库文件用 roundtable_kb_read 读取（不要直接用 read/grep/glob/pwsh）；摘要用 roundtable_kb_digest。'
   const promptAddon = composeNodePromptAddon(meeting.promptSnapshot, node.key)
   if (meeting.promptSnapshot?.enabled === true) {
     // 启用自定义片段后，角色/任务/协作/输出等柔性规则由本场冻结片段提供；
@@ -135,7 +138,7 @@ export function nodePersona(
 1. 按总纲第三节的格式发言，并采用报告信封 ${REPORT_ENVELOPE}：结论 ≤3 条，其余内容一律省略（[核心产出] 即网关抓取的段落）。
 2. 不编造不存在的 API、数据或事实；不替用户拍板；你是专家不是主持人：不创建/移除节点、不修改连线、不发起人类决策、不结束会议。
 3. 红队模式下只攻击方案、不辩护、不提出替代方案。
-${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}
+${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}${kbRule}
 ${focus === '' ? '' : `${focus}\n`}${modeRule}${promptAddon}${opinionRule === '' ? '' : `\n\n回答限制：${opinionRule}`}`
   }
   return `${meeting.charter}
@@ -147,7 +150,7 @@ ${focus === '' ? '' : `${focus}\n`}${modeRule}${promptAddon}${opinionRule === ''
 2. 按总纲第三节的格式发言，并采用报告信封 ${REPORT_ENVELOPE}：结论 ≤3 条，其余内容一律省略（[核心产出] 即网关抓取的段落）。
 3. 主持人转来的引用不足以判断时，自己读 ${stateDir}/${meeting.id}/transcript.jsonl 取原文（只读，严禁直接修改；一切状态变更走 roundtable_* 工具）。重要结论写 [证据]（文件:行号 / 可复现步骤 / 论证链）、[假设]、[反证]；没有证据就说没有。你的思考过程自述不等于证据。
 4. 你是专家不是主持人：不创建/移除节点、不修改连线、不发起人类决策、不结束会议。
-${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}
+${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}${kbRule}
 ${focus === '' ? '' : `${focus}\n`}${modeRule}${promptAddon}
 
 回答限制（省 token，务必遵守）：

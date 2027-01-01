@@ -15,10 +15,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { stat } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
 import type { InheritedRoute, MeetingDraft, SkillListEntry } from './plan.ts'
 import { meetingDefaultsFromAdvanced, sanitizeAdvancedSettings } from './preferences.ts'
+import { hasKbIndex } from './kb-index.ts'
 
 /** 浏览器设置卡的心跳有效期：超过即认为没有 Web 客户端，回退到 Markdown 卡。 */
 export const WEB_CLIENT_TTL_MS = 30_000
@@ -174,18 +173,7 @@ export function finalizeMeetingDraft(
 
 /** 知识库根目录是否已有可识别索引（M1 只做非阻断提醒；完整索引模块在 M6）。 */
 export async function kbHasIndex(kbPath: string, workspace: string): Promise<boolean> {
-  const trimmed = kbPath.trim()
-  if (trimmed === '') return false
-  const dir = isAbsolute(trimmed) ? trimmed : resolve(workspace, trimmed)
-  for (const name of ['AI-INDEX.md', 'INDEX.md', 'index.json']) {
-    try {
-      const info = await stat(join(dir, name))
-      if (info.isFile()) return true
-    } catch {
-      // 索引文件缺失是常态：继续看下一个候选名。
-    }
-  }
-  return false
+  return hasKbIndex(kbPath, workspace)
 }
 
 /**

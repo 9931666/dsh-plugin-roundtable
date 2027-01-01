@@ -71,6 +71,7 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   { endpoint: 'roundtable/edge.remove', kind: 'meeting-write', requireActive: true, purpose: '删连线' },
   { endpoint: 'roundtable/user-actions.append', kind: 'meeting-write', requireActive: true, purpose: '记录用户待办行为' },
   { endpoint: 'roundtable/kb.path.set', kind: 'meeting-write', requireActive: true, purpose: '设置知识库路径' },
+  { endpoint: 'roundtable/kb.indexDraft', kind: 'meeting-write', requireActive: false, purpose: '知识库索引草稿预览/写入（设置卡可无会议按草案路径；写入只覆盖 AI-INDEX.md）' },
   { endpoint: 'roundtable/feedback.append', kind: 'meeting-write', requireActive: false, purpose: '提交反馈（不要求 active：会议结束后才问）' },
 
   // ---- 会议读取 ----

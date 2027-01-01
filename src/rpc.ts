@@ -67,6 +67,7 @@ import type { ToolPolicyRegistry } from './tool-policy.ts'
 import type { PromptAssetService } from './prompt-assets.ts'
 import type { PromptSelection } from './prompt-compose.ts'
 import { sanitizeRoutingPreferences } from './routing-preferences.ts'
+import { generateKbIndexDraft } from './kb-index.ts'
 
 /** RPC result envelope (mirrors the apiproxy wire shape). */
 export type RpcResult<T> =
@@ -547,6 +548,56 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               const review = await readReview(stateRoot, meetingId)
               return ok({ review: review ?? null })
             })
+          }
+          case 'roundtable/kb.indexDraft': {
+            // M6：KB 索引草稿预览/写入。支持两种入口：
+            //   { meetingId, workspace?, confirm? }——知识库面板（按会议 kbPath）；
+            //   { kbPath, workspace, confirm? }——设置卡（会议尚未创建，按草案路径）。
+            // confirm !== true 时只扫描生成预览、不写盘；写入时只覆盖 AI-INDEX.md。
+            const body = payload as {
+              meetingId?: unknown
+              kbPath?: unknown
+              workspace?: unknown
+              confirm?: unknown
+            } | undefined
+            const confirm = body?.confirm === true
+            let workspace = typeof body?.workspace === 'string' && body.workspace.trim() !== ''
+              ? body.workspace.trim()
+              : undefined
+            let kbPath = typeof body?.kbPath === 'string' ? body.kbPath.trim() : ''
+            if (kbPath === '') {
+              const meetingId = typeof body?.meetingId === 'string' ? body.meetingId.trim() : ''
+              if (meetingId === '') return fail('payload must be { meetingId } or { kbPath, workspace }')
+              if (workspace === undefined) {
+                const { workspaceOfMeeting } = await import('./edge-helper.ts')
+                workspace = await workspaceOfMeeting(runtime.stateDir, meetingId)
+              }
+              if (workspace === undefined) return fail(`meeting "${meetingId}" not found in any workspace`)
+              const stateRoot = stateRootOf(workspace, runtime.stateDir)
+              const meeting = await readMeeting(stateRoot, meetingId)
+              if (meeting === undefined) return fail(`meeting "${meetingId}" not found`)
+              kbPath = (meeting.kbPath ?? '').trim()
+              if (kbPath === '') return fail(`meeting "${meetingId}" has no knowledge base path`)
+            }
+            if (workspace === undefined) {
+              if (!isAbsolute(kbPath)) return fail('payload must include workspace for a relative kbPath')
+              workspace = dirname(kbPath)
+            }
+            try {
+              const result = await generateKbIndexDraft(kbPath, workspace, { confirm })
+              return ok({
+                written: result.written,
+                root: result.root,
+                index_file: result.indexFile,
+                index_path: result.indexPath,
+                existing_indexes: result.existing,
+                content: result.content,
+                file_count: result.fileCount,
+                truncated: result.truncated,
+              })
+            } catch (error: unknown) {
+              return fail(error instanceof Error ? error.message : String(error))
+            }
           }
           case 'roundtable/review.endorse': {
             // V0.2.1 兼容别名：映射到三态 setStatus('endorsed')。

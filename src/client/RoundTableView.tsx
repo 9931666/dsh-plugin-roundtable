@@ -26,6 +26,8 @@ import { BRAND_LOGOS } from './brand-logos.generated.ts'
 import { InlineIcon } from './icons.tsx'
 import { MeetingDeleteButton } from './MeetingDeleteButton.tsx'
 import { ToolLibraryDialog } from './ToolLibrarySettings.tsx'
+import { KbIndexReminder } from './KbIndexReminder.tsx'
+import { KB_INDEX_FILE_NAMES } from '../kb-index-template.ts'
 import styles from './RoundTableView.module.css'
 
 export interface RoundTableViewInjected {
@@ -887,6 +889,22 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
       .catch(() => setKbListing({ path: '', configured: false, error: 'kb list failed', files: [] }))
   }, [meeting, rpc])
 
+  // M6：右栏知识库面板与知识库弹窗共用一级目录列表；只有会议/kbPath/提醒开关
+  // 变化时才重新拉取，不随每秒快照轮询重复请求。
+  const kbIndexPresent = kbListing === null || kbListing.error !== ''
+    ? undefined
+    : kbListing.files.some((entry) => entry.kind === 'file' && KB_INDEX_FILE_NAMES.includes(entry.name))
+  useEffect(() => {
+    if (meeting === undefined || meeting.kbPath === '' || meeting.kbReminder === false) {
+      setKbListing(null)
+      return
+    }
+    if (!kbOpen) {
+      setKbListing(null)
+      loadKbList(meeting.kbPath)
+    }
+  }, [meeting?.id, meeting?.kbPath, meeting?.kbReminder, kbOpen])
+
   const openKb = (): void => {
     setKbOpen(true)
     setKbPathInput(meeting?.kbPath ?? '')
@@ -1665,7 +1683,20 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
           </div>
           <div className={styles.panelBody}>
             {meeting.kbPath !== '' ? (
-              <div className={styles.kbPathRow} title={meeting.kbPath}>{meeting.kbPath}</div>
+              <>
+                <div className={styles.kbPathRow} title={meeting.kbPath}>{meeting.kbPath}</div>
+                {meeting.kbReminder !== false && kbListing !== null && kbListing.error === '' && kbIndexPresent !== undefined ? (
+                  <KbIndexReminder
+                    rpc={rpc}
+                    t={translate}
+                    kbPath={meeting.kbPath}
+                    kbHasIndex={kbIndexPresent}
+                    meetingId={meeting.id}
+                    workspace={meeting.workspace}
+                    onGenerated={() => loadKbList(meeting.kbPath)}
+                  />
+                ) : null}
+              </>
             ) : (
               <div className={styles.panelEmpty}>{translate('kbNotSet')}</div>
             )}
@@ -1891,6 +1922,18 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
                 {translate('kbSave')}
               </button>
             </div>
+
+            {meeting.kbPath !== '' && meeting.kbReminder !== false && kbListing !== null && kbListing.error === '' && kbIndexPresent !== undefined ? (
+              <KbIndexReminder
+                rpc={rpc}
+                t={translate}
+                kbPath={meeting.kbPath}
+                kbHasIndex={kbIndexPresent}
+                meetingId={meeting.id}
+                workspace={meeting.workspace}
+                onGenerated={() => loadKbList(meeting.kbPath)}
+              />
+            ) : null}
 
             <div className={styles.manageSectionTitle}>{translate('kbFiles')}</div>
             <div className={styles.kbList}>

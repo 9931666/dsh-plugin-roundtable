@@ -341,6 +341,21 @@ export type RoundTableKey =
   | 'setupKbReminderTitle'
   | 'setupKbReminderBody'
   | 'setupKbReminderLater'
+  | 'kbIndexGenerate'
+  | 'kbIndexRegenerate'
+  | 'kbIndexCopyTemplate'
+  | 'kbIndexCopied'
+  | 'kbIndexCopyFailed'
+  | 'kbIndexRegenArm'
+  | 'kbIndexContinue'
+  | 'kbIndexCancel'
+  | 'kbIndexPreviewTitle'
+  | 'kbIndexPreviewHint'
+  | 'kbIndexExisting'
+  | 'kbIndexConfirmWrite'
+  | 'kbIndexWriteDone'
+  | 'kbIndexWriteFailed'
+  | 'kbIndexTruncatedNote'
   | 'setupSelectedTools'
   | 'setupToolsNone'
   | 'setupPromptPlan'
@@ -861,8 +876,23 @@ export const zh: Record<RoundTableKey, string> = {
   setupOff: '关',
   setupKbNone: '（未设置）',
   setupKbReminderTitle: '知识库还没有索引',
-  setupKbReminderBody: '建议整理 AI-INDEX.md（或 INDEX.md / index.json）。未整理也可以照常使用。',
-  setupKbReminderLater: '模板与索引草稿生成将在知识库模块中提供。',
+  setupKbReminderBody: '建议整理 AI-INDEX.md（或 INDEX.md / index.json）。未整理也可以照常使用，不阻断会议。',
+  setupKbReminderLater: '可复制整理模板，或让插件扫描生成 AI-INDEX.md 草稿（不调用 LLM，零 token）。',
+  kbIndexGenerate: '生成索引草稿',
+  kbIndexRegenerate: '重新生成',
+  kbIndexCopyTemplate: '复制整理模板',
+  kbIndexCopied: '已复制整理模板',
+  kbIndexCopyFailed: '复制失败，请手动复制模板',
+  kbIndexRegenArm: '检测到已有索引文件。重新生成将新增/覆盖 AI-INDEX.md（其他资料不动），继续？',
+  kbIndexContinue: '继续',
+  kbIndexCancel: '取消',
+  kbIndexPreviewTitle: '索引草稿预览',
+  kbIndexPreviewHint: '共 {count} 个文件；确认后只写入/覆盖 {file}，不改动其他资料。',
+  kbIndexExisting: '检测到的已有索引：{files}',
+  kbIndexConfirmWrite: '确认写入',
+  kbIndexWriteDone: '已生成 {file}',
+  kbIndexWriteFailed: '生成索引草稿失败',
+  kbIndexTruncatedNote: '文件数达到扫描上限，草稿只列出前 {count} 个文件。',
   setupSelectedTools: '已选工具',
   setupToolsNone: '未选择工具',
   setupPromptPlan: '提示词方案',
@@ -1378,7 +1408,22 @@ export const en: Record<RoundTableKey, string> = {
   setupKbNone: '(not set)',
   setupKbReminderTitle: 'The knowledge base has no index yet',
   setupKbReminderBody: 'Consider adding AI-INDEX.md (or INDEX.md / index.json). The meeting still works without it.',
-  setupKbReminderLater: 'The template and index-draft generation are provided by the KB module.',
+  setupKbReminderLater: 'Copy the organization template, or let the plugin scan the folder and draft AI-INDEX.md (no LLM calls, zero tokens).',
+  kbIndexGenerate: 'Generate index draft',
+  kbIndexRegenerate: 'Regenerate',
+  kbIndexCopyTemplate: 'Copy template',
+  kbIndexCopied: 'Template copied',
+  kbIndexCopyFailed: 'Copy failed — please copy the template manually',
+  kbIndexRegenArm: 'An index file already exists. Regenerating will add/overwrite AI-INDEX.md and leave other files untouched. Continue?',
+  kbIndexContinue: 'Continue',
+  kbIndexCancel: 'Cancel',
+  kbIndexPreviewTitle: 'Index draft preview',
+  kbIndexPreviewHint: '{count} file(s) scanned; confirming writes/overwrites only {file} and leaves other files untouched.',
+  kbIndexExisting: 'Existing index files detected: {files}',
+  kbIndexConfirmWrite: 'Confirm write',
+  kbIndexWriteDone: 'Generated {file}',
+  kbIndexWriteFailed: 'Failed to generate the index draft',
+  kbIndexTruncatedNote: 'The file count hit the scan limit; the draft lists only the first {count} files.',
   setupSelectedTools: 'Selected tools',
   setupToolsNone: 'No tools selected',
   setupPromptPlan: 'Prompt plan',

@@ -3,7 +3,7 @@
 > **最后更新**：2027-01-01
 > **适用**：当前工作副本 `1.0.0-rc.20`（宿主 `DeepSeek Harness 0.4.0-rc.2`），以及正在进行的 `1.0.0-rc.21` 升级。
 > **用法**：**先读本文件，再读本次升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
-> **进度**：rc.21 的 **M1、M2、M3、M4、M5 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格；M5：`routingPreferences` 偏好/设置页规则 UI、单场开关门控的主持人动态提示段、`roundtable_route_expert`（宿主 `selectModel`、`routeHistory`、失败不改旧路由））；M6–M7 与版本/发布文档仍待做。
+> **进度**：rc.21 的 **M1、M2、M3、M4、M5、M6 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格；M5：`routingPreferences` 偏好/设置页规则 UI、单场开关门控的主持人动态提示段、`roundtable_route_expert`（宿主 `selectModel`、`routeHistory`、失败不改旧路由）；M6：`roundtable_kb_read` 中介读取 + 阈值/信任夹/会议共享计数/审批/`kb-reads.json` 持久化，索引检测/模板/`AI-INDEX.md` 草稿 RPC，设置卡与知识库面板提醒）；M7 与版本/发布文档仍待做。
 
 ---
 
@@ -11,8 +11,8 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：`1.0.0-rc.20`（M1/M2/M3/M4/M5 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**340/340 测试通过**。
-- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已提交 `943bfc3`；M3 已完成并包含在上一轮本地提交中；M4 已提交 `012f885`；M5 已完成并包含在本轮本地提交中。
+- **当前版本号**：`1.0.0-rc.20`（M1–M6 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**356/356 测试通过**。
+- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已提交 `943bfc3`；M3 已提交 `86fcaf2`；M4 已提交 `012f885`；M5 已提交 `ed45822`；M6 已完成并包含在本轮本地提交中。
 - **正在进行的升级**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。**v2 是当前权威设计**；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
 - **HANDOVER.md 也已过时**：停在 rc.19 / 0.3.0-rc.4；只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以 `package.json`、`src/version.ts`、v2 文档为准。
@@ -70,6 +70,8 @@
 | 路由偏好（M5 已完成） | 纯数据模块 `src/routing-preferences.ts`（`RoutingPreference`、`sanitizeRoutingPreferences`、`renderRoutingPreferencesPrompt` / `renderRoutingPreferencesDetailed`、单条 1600 字符预算截断）；主持人动态提示段 `src/index.ts` 的 `roundtable:routing`（由 `ToolPolicyRegistry.routingEnabledFor` 按单场 `advanced.routing.enabled` 门控，规则实时读偏好）；显式切模型工具 `src/tools.ts` 的 `roundtable_route_expert`（宿主 `ctx.subagents.selectModel`，锁外调用，成功后更新节点 + `MeetingNode.routeHistory`，失败不改旧路由；已加入专家 `NODE_DENIED_TOOLS`）；设置页 `src/client/RoutingPreferencesSettings.tsx`，偏好/RPC 字段 `routingPreferences` |
 | 红队评审 / 针锋相对 | `src/review-split.ts`、`src/tools.ts` 的 review 工具、`RoundTableView.tsx` 评审弹窗 |
 | 知识库打开/列表/缓存摘要 | `src/kb-digest.ts`、`src/tools.ts` 的 `roundtable_kb_digest`、`src/client/RoundTableView.tsx` KB 面板 |
+| 知识库受控读取（M6 已完成） | `src/kb-read.ts`（`readKbFile`：真实路径包含校验、小文件/信任夹判定、会议共享计数 `kb-reads.json`、审批回调、按行流式读取）；`src/tools.ts` 的 `roundtable_kb_read` + `askKbReadApproval`（宿主 `userQuestions`，60s 超时/离线拒绝）；`src/prompt.ts` 的 usage 与专家 persona KB 读取指引；专家 `NODE_ALLOWED_TOOLS` 已加入该工具。仅中介工具受约束，**不对 `read/grep/glob/pwsh` 做硬拦截** |
+| 知识库索引提醒（M6 已完成） | 服务端 `src/kb-index.ts`（`detectKbIndex`/`hasKbIndex`/`buildKbIndexDraft`/`generateKbIndexDraft`：识别 `AI-INDEX.md`/`INDEX.md`/`index.json`，流式扫描路径/大小/行数/首个标题，只写 `AI-INDEX.md`）、`src/kb-index-template.ts`（纯模板与文件名约定）、`docs/KB-INDEX-TEMPLATE.md`；RPC `roundtable/kb.indexDraft`（`meetingId` 或 `kbPath` + `confirm`，未确认只预览）；客户端 `src/client/KbIndexReminder.tsx` + CSS，接入 `SetupCard.tsx` 中栏与 `RoundTableView.tsx` 右栏 KB 面板/知识库弹窗；快照 `kbReminder` 字段 |
 | 决策账本 | `src/claims.ts`、`src/claim-verdict.ts`、`src/authority.ts`、`src/tools.ts` |
 | 方向决策开关（M3 已完成） | `src/tools.ts` 的 `roundtable_request_decision`（`scope`/gate）、`src/prompt.ts`（主持人 usage）、`src/types.ts`（`DecisionScope`）、`src/preferences.ts`（`meetingDefaults.directionGate`） |
 | 预算/活动回合 | `src/budget.ts` |
@@ -85,7 +87,8 @@
 - ✅ **M3 已实现**：`meetingDefaults.directionGate` 默认开、单场 `Meeting.advanced.directionGate` 可覆盖（M1 已预置）；`roundtable_request_decision` 新增可选 `scope`（`direction` 默认 / `review`）并记录到 `MeetingDecision.scope`；单场关闭时硬拒方向类且不写待处理决策/不弹卡，`scope=review` 强制人工审批照常放行；主持人 usage 与工具说明补齐关键方向边界。旧会议缺失 `advanced` 仍按开启处理；测试 `test/m3-decision-gate.test.mjs`。
 - ✅ **M4 已实现**：官方/用户双文件夹（`prompts/official/manifest.json` + `*.md`，用户目录 `<DSH_HOME>/roundtable/prompts/user/`），首次修改自动生成用户副本、恢复初始/删除、自定义片段；`promptDefaults` 偏好与 `meetingDefaults.prompts` 同步；会议创建时冻结 `Meeting.promptSnapshot`（片段正文 + 回答格式/红队风格正文）；角色/任务、协作、证据输出等柔性规则由官方默认片段承载，硬基线不可取消；`PromptSettings` 选择器/预览、会议卡本场选择与逐专家覆盖；回答格式标准/精简/证据加强/自定义；红队默认客观、情绪化有自定义提醒且只在 redteam 生效；`roundtable/prompts.list/preview/save/restore/delete`；测试 `test/m4-prompt-assets.test.mjs`。
 - ✅ **M5 已实现**：全局偏好 `routingPreferences: Array<{ id, tag, description, provider, model, reasoningEffort?, enabled? }>`（默认空列表，缺字段丢弃 / id 去重 / `enabled` 缺省开 / 最多 50 条，读侧与非数组输入保留旧值）；`roundtable/prefs.get/set` 往返并净化该字段。设置页「任务分配偏好（给主持人）」可增删改、启停规则并从宿主 `roundtable/models.list` 选 provider/model，实时显示提示预算截断警告。主持人提示段只在本场 `advanced.routing.enabled === true` 时注入且只注入启用规则（默认关、旧会议按关、专家不可见），超 1600 字符整行截断并给出条数提示。`roundtable_route_expert`（主持人专属）调用 `ctx.subagents.selectModel(childId, selection, { kind:'ancestor', agent: captain }, signal)`，外呼发生在会议锁外；成功后更新 `node.provider/model/reasoningEffort` 并追加 `routeHistory`（含 `from`/`to`/`reason`/`ruleTag`，保留最近 50 条），失败/宿主不支持/节点缺失/未启动/非主持人时旧路由不变。测试 `test/m5-routing-preferences.test.mjs`。
-- ⏳ **后续里程碑**：M6 服务端 `src/kb-read.ts`、`src/kb-index.ts`（及 KB 限额/索引 UI）；M7 的 README/HANDOVER/发布文档与版本号。
+- ✅ **M6 已实现**：`roundtable_kb_read`（主持人与专家均可用）按 v2 §2.7.2 顺序判定：KB 内真实路径（防 `..`/符号链接逃逸）→ 小于阈值（默认 1 MiB）→ 信任文件夹（相对 KB，递归）→ 会议共享计数（默认每文件 5 次，`<meeting>/kb-reads.json` 持久化，并发由专用 KB 锁串行）；超额经 `userQuestions` 审批（允许这一次 / 本场该文件不再询问 / 拒绝；60 秒超时、无审批服务、离线默认拒绝，方向开关不影响）。只有成功读取才计数；限额关闭时仍可正常读取。`roundtable/prompts` 之外的 RPC 新增 `roundtable/kb.indexDraft`（登记为 `meeting-write`、`requireActive:false`，设置卡阶段会议未创建也能按草案 kbPath 预览/写入）；索引草稿只由插件扫描生成（不调用 LLM、零 token），只新增/覆盖 `AI-INDEX.md`，已有索引时按钮为「重新生成」并需二次确认。测试 `test/m6-kb-guard.test.mjs`、`test/m6-kb-index.test.mjs`。
+- ⏳ **后续里程碑**：M7 的 README/HANDOVER/发布文档、rc.21 版本号、npm 包与 git tag；M6 已完成。
 
 ---
 
@@ -131,13 +134,13 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 - 写：`normalizePreferences(layer, base)` 逐字段净化，新增字段必须同时加进接口、`defaultPreferences`、`normalizePreferences`（以及必要的 sanitize）。
 - 客户端设置页走 RPC `roundtable/prefs.get` / `prefs.set`。
 - 当前已有字段包括：`defaultMode`、`maxRounds`、`maxTokens`、`showAllMeetings`、`expertMaxTokens`、`expertMaxOpinions`、`feedbackEnabled`、`skillDelivery`、`hiddenPanels`、`legendHidden`、`sidebarEntryEnabled`、`conversationTabEnabled`、`setupEntryEnabled`、`meetingDefaults`、`toolDefaults`、`promptDefaults`、`routingPreferences`、`rolePresets`、`squads`。
-- v2 后续里程碑还要新增：后续 KB 相关字段（见 v2 §3.1）；`meetingDefaults`（M1，其中 `directionGate` 在 M3 接入实际拦截）与 `toolDefaults`（M2）、`promptDefaults`（M4，与 `meetingDefaults.prompts` 同步，会议卡保存默认时不会丢掉逐专家覆盖）、`routingPreferences`（M5；单场 `advanced.routing.enabled` 决定是否把规则注入主持人提示，手动 `roundtable_route_expert` 始终可用）已落地。
+- M1 预置、M6 已实际消费的 KB 字段：`meetingDefaults.kbGuard`（`enabled` / `smallFileBytes` / `defaultLimit` / `trustedFolders`）与单场 `Meeting.advanced.kbGuard`；`Meeting.advanced.kbReminder`（默认开，关闭后设置卡/知识库面板不再提醒）。`meetingDefaults`（M1，其中 `directionGate` 在 M3 接入实际拦截）与 `toolDefaults`（M2）、`promptDefaults`（M4，与 `meetingDefaults.prompts` 同步，会议卡保存默认时不会丢掉逐专家覆盖）、`routingPreferences`（M5；单场 `advanced.routing.enabled` 决定是否把规则注入主持人提示，手动 `roundtable_route_expert` 始终可用）均已落地。
 
 ### 3.5 会议状态 `src/state.ts` / `src/types.ts`
 
 - 状态根：`<工作区>\.roundtable\<meetingId>\`（`stateDir` 默认 `.roundtable`）。
 - 文件：`meeting.json`（核心记录）、`transcript.jsonl`（追加发言）、`claims.jsonl`（账本）、`review.json`（评审）、`kb-digest.json`、`user-actions.jsonl`、`export*.md`。
-- `CURRENT_MEETING_SCHEMA_VERSION` 当前是 **3**（M1 已升，2→3 恒等迁移）；`normalizeMeeting()` 读取时迁移；改数据形状要递增版本 + 加迁移 + 测试。M3 只新增可选的 `MeetingDecision.scope`（旧记录缺失按 `direction`，不补写业务字段；非法值读时清理）；M4 填充已有的可选 `Meeting.promptSnapshot`（启用标志、模式、片段正文快照、回答格式/红队风格正文与合成预览），未再升 schema，旧会议缺失仍走旧 persona 路径；M5 填充已有的可选 `MeetingNode.routeHistory`（`roundtable_route_expert` 成功后追加），未再升 schema。
+- `CURRENT_MEETING_SCHEMA_VERSION` 当前是 **3**（M1 已升，2→3 恒等迁移）；`normalizeMeeting()` 读取时迁移；改数据形状要递增版本 + 加迁移 + 测试。M3 只新增可选的 `MeetingDecision.scope`（旧记录缺失按 `direction`，不补写业务字段；非法值读时清理）；M4 填充已有的可选 `Meeting.promptSnapshot`（启用标志、模式、片段正文快照、回答格式/红队风格正文与合成预览），未再升 schema，旧会议缺失仍走旧 persona 路径；M5 填充已有的可选 `MeetingNode.routeHistory`（`roundtable_route_expert` 成功后追加）；M6 新增会议目录辅助文件 `kb-reads.json`（不是 `meeting.json` 字段，未升 schema），并让快照携带 `kbReminder`（默认开）。旧会议缺失 `advanced`/`kbGuard`/`kbReminder` 时按「限额关 / 提醒开」处理。
 - 会议读写/锁在 `src/state.ts`；账本/claims 读写也在 `src/state.ts`。
 
 ### 3.6 RPC
@@ -146,7 +149,7 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 - **每个端点必须在 `src/rpc-endpoints.ts` 的 `ENDPOINTS` 声明**；未声明会被拒绝。声明表还做审计（全局端点不能 requireActive 等）。新增端点必须登记并补测试。
 - 客户端调用走 `src/client/wire.ts` 的 `callRpc` / `RpcEnvelope`。
 - 路由注册在 `src/index.ts`（0.4 用 connection.fetch，旧版本 fallback）；服务热替换时 disposer 逻辑别破坏。
-- M4 提示词资产端点：`roundtable/prompts.list`、`prompts.preview`、`prompts.save`、`prompts.restore`、`prompts.delete`，均登记为 global（不需要会议闸门）；写入只落用户提示词目录，官方目录只读。M5 未新增 RPC 端点：路由规则经现有 `roundtable/prefs.get` / `prefs.set` 读写，两端都返回并净化 `routingPreferences`。
+- M4 提示词资产端点：`roundtable/prompts.list`、`prompts.preview`、`prompts.save`、`prompts.restore`、`prompts.delete`，均登记为 global（不需要会议闸门）；写入只落用户提示词目录，官方目录只读。M5 未新增 RPC 端点：路由规则经现有 `roundtable/prefs.get` / `prefs.set` 读写，两端都返回并净化 `routingPreferences`。M6 新增 `roundtable/kb.indexDraft`：登记为 `meeting-write`、`requireActive:false`（设置卡阶段会议尚未创建，按草案 `kbPath`+`workspace` 生成；知识库面板按 `meetingId`+`workspace`），`confirm!==true` 只返回预览，确认后只写 `AI-INDEX.md`。
 
 ### 3.7 提示词三层（改 AI 行为前必读）
 
@@ -157,7 +160,7 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 | 节点 persona | `src/prompt.ts::nodePersona()` | 单个专家 |
 | 工具描述 | `src/tools.ts` 各 `defineTool` | 模型按需读；决定“何时用工具” |
 
-硬规矩：同一条约束只写一处；`expertPrompt` 只能放宽专长，不能放宽总纲红线/拍板边界；不要为了新功能把大段说明塞进主持人 usage 段。
+硬规矩：同一条约束只写一处；`expertPrompt` 只能放宽专长，不能放宽总纲红线/拍板边界；不要为了新功能把大段说明塞进主持人 usage 段。M6 已在 usage 段第 8 条加入「KB 文件用 roundtable_kb_read，不要直接用 read/grep/glob/pwsh」，并在配置了 `meeting.kbPath` 的专家 persona 中加入同一要求；没有 KB 时不注入。当前实测 usage 3185 字符（上限 3200），工具 description 总量 16221 字符（上限已随 M6 调到 16400，见 `test/prompt-budget.test.mjs`）。
 
 M4 提示词自定义系统（已完成）：官方/用户双文件夹（`src/prompt-assets.ts`）、片段选择/合成预览（`src/prompt-compose.ts`、`PromptSettings.tsx`）、会议创建时冻结 `Meeting.promptSnapshot`、回答格式与红队风格；不可取消的协议基线和红队只读规则仍保留在 `prompt.ts`/`charter.ts`。旧会议缺失 `promptSnapshot` 时继续走旧 `nodePersona` 路径。
 
@@ -205,7 +208,7 @@ node scripts/verify-package.mjs --strict
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
 - 客户端改动：构建后刷新页面；宿主半体（`inject`/事件/RPC 通道/script）改动需要重启 DSH。
-- 当前基线：340/340 测试通过（含 rc.21 M1/M2/M3/M4/M5 新增测试；其中 `test/m5-routing-preferences.test.mjs` 11 项）。在 Windows 沙箱下工具库适配器测试会因 `spawn EPERM` 无法起子进程，需在允许子进程管道的环境（完整权限）跑全量测试。
+- 当前基线：356/356 测试通过（含 rc.21 M1–M6 新增测试；M6 为 `test/m6-kb-guard.test.mjs` 10 项 + `test/m6-kb-index.test.mjs` 6 项）。在 Windows 沙箱下工具库适配器测试会因 `spawn EPERM` 无法起子进程，需在允许子进程管道的环境（完整权限）跑全量测试。
 - 本机 `DSH_HOME`/profile 可能在别处，先读 `package.json` / `src/version.ts`，别信旧文档里的路径。
 
 ---
@@ -227,7 +230,7 @@ node scripts/verify-package.mjs --strict
 
 ## 7. 当前升级任务（rc.21）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1、M2、M3、M4、M5 已完成；M5 已本地验证（双端 typecheck、340 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M6 KB 限额 + 索引提醒开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
+> **进度更新（2027-01-01）**：M1、M2、M3、M4、M5、M6 已完成；M6 已本地验证（双端 typecheck、356 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M7 文档与发布开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
 
 - **权威计划**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。

@@ -84,7 +84,11 @@ test('工具 description 总量上限：工具 schema 同样随每次请求下�
   // 2027-01-01 rc.21 M5：v2 §2.6 要求新增主持人专属工具 roundtable_route_expert
   // （说明 + 六个参数描述），并保留“从下一步生效/失败不改旧路由/仅宿主模型目录”
   // 契约；总量从 14288 涨到 15154，上限随 M5 调到 15300。
-  assert.ok(total <= 15_300, `工具 description 总量涨到 ${total} 字符（上限 15300），见 scripts/prompt-budget.mjs`)
+  // 2027-01-01 rc.21 M6：v2 §2.7 要求新增知识库中介读取工具 roundtable_kb_read
+  // （说明 + 三个参数描述，写明判定顺序/审批/只成功读取计数/缓存 HIT 不重读）；
+  // 总量从 15154 涨到 16221，上限随 M6 调到 16400。主持人 usage 段同步加入
+  // “走 roundtable_kb_read、不要直接用 read/grep/glob/pwsh”，仍在 3200 以内（3185）。
+  assert.ok(total <= 16_400, `工具 description 总量涨到 ${total} 字符（上限 16400），见 scripts/prompt-budget.mjs`)
 })
 
 test('charter 体积上限：它进入每一位专家的 persona', () => {

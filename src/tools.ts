@@ -75,6 +75,7 @@ import { appendToolCallAudit, sanitizeToolId, toolAvailableInWorkspace, type Too
 import { buildToolsPrompt, type ToolPolicyRegistry } from './tool-policy.ts'
 import type { PromptAssetService } from './prompt-assets.ts'
 import { buildPromptSnapshot, type PromptSelection } from './prompt-compose.ts'
+import { readKbFile, type KbApprovalContext, type KbApprovalDecision } from './kb-read.ts'
 
 /** Resolved plugin config consumed by the tools. */
 export interface ToolsConfig {
@@ -649,6 +650,53 @@ async function requireToolApproval(
     return
   }
   throw new Error(`tool call "${manifest.id}" was denied by the user`)
+}
+
+const KB_ALLOW_ONCE = '允许这一次'
+const KB_ALLOW_EXEMPT = '本场该文件不再询问'
+
+/**
+ * M6：知识库受限读取的权限审批（宿主 userQuestions，60 秒超时）。
+ * 无审批服务 / 超时 / 拒绝 → deny；这不是方向决策，不受 direction gate 影响。
+ */
+async function askKbReadApproval(
+  ctx: Context,
+  caller: Agent,
+  signal: AbortSignal,
+  meetingName: string,
+  info: KbApprovalContext,
+): Promise<KbApprovalDecision> {
+  const userQuestions = ctx.get('userQuestions') as ToolApprovalQuestionService | undefined
+  if (userQuestions === undefined || typeof userQuestions.ask !== 'function') return 'deny'
+  const questionId = randomUUID()
+  const detail = `会议：${meetingName}\n文件：${info.relativePath}\n大小：${info.size} bytes\n本场已读：${info.used} 次，限制：${info.limit} 次/文件\n\n小文件与信任文件夹不受限；本文件已超过阈值且不在信任文件夹内。`
+  let answer: { answers?: AskUserQuestionAnswerItemLike[]; pending?: boolean } | undefined
+  try {
+    answer = await userQuestions.ask({
+      questions: [{
+        id: questionId,
+        question: `允许读取知识库文件「${info.relativePath}」吗？`,
+        detail,
+        header: '圆桌会议 · 知识库读取审批',
+        options: [
+          { label: KB_ALLOW_ONCE, description: '只允许这一次；本次仍计入次数' },
+          { label: KB_ALLOW_EXEMPT, description: '本场会议内该文件以后不再询问，也不再受限' },
+          { label: '拒绝', description: '拒绝本次读取' },
+        ],
+      }],
+      agent: caller,
+      signal,
+      timeoutMs: 60_000,
+    })
+  } catch {
+    return 'deny'
+  }
+  if (answer === undefined || answer.pending === true) return 'deny'
+  const item = (answer.answers ?? []).find((candidate) => candidate.id === questionId)
+  const selected = Array.isArray(item?.selected) ? item.selected : []
+  if (selected.includes(KB_ALLOW_EXEMPT)) return 'allow-exempt'
+  if (selected.includes(KB_ALLOW_ONCE)) return 'allow-once'
+  return 'deny'
 }
 
 /** Register every `roundtable_*` tool into the shared tools registry. */
@@ -2198,6 +2246,89 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           cached_entries: entries.length,
         }
       })
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'roundtable_kb_read',
+    description: 'Read a knowledge-base file through the meeting\'s mediated reader (rc.21 M6). path is relative to the meeting kb_path (an absolute path inside the KB is also accepted); offset/limit are 1-based start line and max lines (default 200, max 500) so one read cannot flood context. Path escape via .. or symlinks is rejected. With the KB limit on: files smaller than the threshold and files under trusted folders are unrestricted; other files count per meeting + file (shared by captain and all experts), and over the limit asks the user (allow once / exempt this file for the meeting / deny; 60s timeout, offline = deny). Only successful reads count and counts persist in the meeting directory. With the limit off the tool still reads normally without counting. Use roundtable_kb_digest for cached summaries: a cache HIT needs no read and no count.',
+    parameters: {
+      path: { type: 'string', required: true, description: 'KB file path relative to the meeting kb_path (or absolute, still inside the KB).' },
+      offset: { type: 'integer', description: '1-based first line to return (default 1).' },
+      limit: { type: 'integer', description: 'Maximum number of lines to return (default 200, capped at 500).' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', required: true },
+          content: { type: 'string', required: true },
+          total_lines: { type: 'integer', required: true },
+          start_line: { type: 'integer', required: true },
+          end_line: { type: 'integer', required: true },
+          returned_lines: { type: 'integer', required: true },
+          truncated: { type: 'boolean', required: true },
+          decision: { type: 'string', required: true },
+          counted: { type: 'boolean', required: true },
+          limit: { type: 'integer', required: true },
+          used: { type: 'integer', required: true },
+          remaining: { type: 'integer', required: true },
+        },
+      },
+      render: (_args, value) => {
+        const note = value.counted
+          ? `Counted as a restricted read (used ${value.used}/${value.limit}, remaining ${value.remaining}).`
+          : value.decision === 'approved-exempt'
+            ? 'Exempted for this file in this meeting; not counted.'
+            : value.decision === 'unlimited'
+              ? 'KB read limit is disabled; not counted.'
+              : value.decision === 'small-file'
+                ? 'Small file (below the threshold); not counted.'
+                : value.decision === 'trusted-folder'
+                  ? 'Trusted folder; not counted.'
+                  : 'Not counted.'
+        return [{
+          type: 'text',
+          text: `Knowledge-base file ${value.path} (lines ${value.start_line}-${value.end_line} of ${value.total_lines}${value.truncated ? ', truncated' : ''}). ${note}\n${value.content}`,
+        }]
+      },
+    },
+    async execute(args, exec) {
+      const caller = requireCaptain(exec)
+      const workspace = workspaceOf(caller)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
+      const meeting = await locateParticipantMeeting(stateRoot, caller.id)
+      if ((meeting.kbPath ?? '').trim() === '') {
+        throw new Error('this meeting has no knowledge base configured — set kb_path first')
+      }
+      const guard = meeting.advanced?.kbGuard ?? defaultMeetingDefaults().kbGuard
+      const result = await readKbFile({
+        stateRoot,
+        meetingId: meeting.id,
+        workspace,
+        kbPath: meeting.kbPath ?? '',
+        guard,
+        path: String(args.path ?? ''),
+        ...(typeof args.offset === 'number' ? { offset: args.offset } : {}),
+        ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
+        signal: exec.signal,
+        askApproval: (info) => askKbReadApproval(ctx, caller, exec.signal, meeting.name, info),
+      })
+      return {
+        path: result.path,
+        content: result.content,
+        total_lines: result.totalLines,
+        start_line: result.startLine,
+        end_line: result.endLine,
+        returned_lines: result.returnedLines,
+        truncated: result.truncated,
+        decision: result.decision,
+        counted: result.counted,
+        limit: result.limit,
+        used: result.used,
+        remaining: result.remaining,
+      }
     },
   }))
 

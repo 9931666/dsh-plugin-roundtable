@@ -125,6 +125,7 @@ const NODE_ALLOWED_TOOLS: readonly string[] = [
   'roundtable_summarize',
   'roundtable_status',
   'roundtable_actions_clear',
+  'roundtable_kb_read',
   'roundtable_start_review',
   'roundtable_proxy_think',
   // R2.3：direct 模式下专家自行加载 skill

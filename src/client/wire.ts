@@ -127,6 +127,18 @@ export interface WireKbListing {
   files: WireKbEntry[]
 }
 
+/** M6：知识库索引草稿预览/写入结果。 */
+export interface WireKbIndexDraft {
+  written: boolean
+  root: string
+  index_file: string
+  index_path: string
+  existing_indexes: string[]
+  content: string
+  file_count: number
+  truncated: boolean
+}
+
 /** 观点证据分级（C1）：repro=可复现步骤；argument=论证链。 */
 export interface WireReviewEvidence {
   kind: 'repro' | 'argument'
@@ -380,6 +392,8 @@ export interface WireMeeting {
   captainSessionId: string
   /** 知识库目录（阅览版）；空 = 未设置。 */
   kbPath: string
+  /** M6：知识库整理提醒开关（默认开；旧快照缺省按开）。 */
+  kbReminder?: boolean
   /** R2：本次会议选中的 skill 名称清单；空 = 未选。 */
   skills: string[]
   /** R2.2/D5：skill 传递方式（relay / direct）。 */

@@ -21,6 +21,7 @@ import type {
   WireToolDetail,
 } from './wire.ts'
 import { answerPlan, savePlanDefaults, updatePlanDraft, useSetupStore } from './setup-store.ts'
+import { KbIndexReminder } from './KbIndexReminder.tsx'
 import styles from './SetupCard.module.css'
 
 export interface SetupCardInjected {
@@ -859,12 +860,15 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
           <div className={styles.metaBlock}>
             <div className={styles.metaLabel}>{t('setupKbPath')}</div>
             <div className={styles.metaValue}>{draft.kbPath.trim() === '' ? t('setupKbNone') : draft.kbPath.trim()}</div>
-            {pendingPlan !== null && draft.kbPath.trim() !== '' && pendingPlan.kbHasIndex === false ? (
-              <div className={styles.reminder} role="note">
-                <div className={styles.reminderTitle}>{t('setupKbReminderTitle')}</div>
-                <div>{t('setupKbReminderBody')}</div>
-                <div className={styles.reminderMuted}>{t('setupKbReminderLater')}</div>
-              </div>
+            {kbReminder && pendingPlan !== null && draft.kbPath.trim() !== '' && pendingPlan.kbHasIndex === false ? (
+              <KbIndexReminder
+                rpc={rpc}
+                t={t}
+                kbPath={draft.kbPath.trim()}
+                kbHasIndex={false}
+                enabled={kbReminder}
+                workspace={pendingPlan.workspace}
+              />
             ) : null}
           </div>
 
