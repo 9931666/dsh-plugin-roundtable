@@ -173,22 +173,24 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
     setSaveFailed(false)
     // 走同一条串行队列：与预设/阵容的写入不会互相覆盖。
     enqueuePrefsWrite(
-      // 保存按钮提交 UI 上此刻的全部字段。
+      // 保存按钮提交 ref 上此刻的全部字段。这里不能用渲染闭包里的 `prefs`：
+      // 即时写入（路由/预设/阵容）可能刚更新了 ref，闭包还停留在上一帧；
+      // 用旧快照会把刚保存的改动覆盖回旧值。
       (current) => ({
         ...current,
-        defaultMode: prefs.defaultMode,
-        maxRounds: prefs.maxRounds,
-        maxTokens: prefs.maxTokens,
-        showAllMeetings: prefs.showAllMeetings,
-        expertMaxTokens: prefs.expertMaxTokens,
-        expertMaxOpinions: prefs.expertMaxOpinions,
-        feedbackEnabled: prefs.feedbackEnabled,
-        skillDelivery: prefs.skillDelivery === 'direct' ? 'direct' : 'relay',
-        hiddenPanels: Array.isArray(prefs.hiddenPanels) ? prefs.hiddenPanels : [],
-        legendHidden: prefs.legendHidden === true,
-        sidebarEntryEnabled: prefs.sidebarEntryEnabled !== false,
-        conversationTabEnabled: prefs.conversationTabEnabled !== false,
-        setupEntryEnabled: prefs.setupEntryEnabled !== false,
+        defaultMode: current.defaultMode,
+        maxRounds: current.maxRounds,
+        maxTokens: current.maxTokens,
+        showAllMeetings: current.showAllMeetings,
+        expertMaxTokens: current.expertMaxTokens,
+        expertMaxOpinions: current.expertMaxOpinions,
+        feedbackEnabled: current.feedbackEnabled,
+        skillDelivery: current.skillDelivery === 'direct' ? 'direct' : 'relay',
+        hiddenPanels: Array.isArray(current.hiddenPanels) ? current.hiddenPanels : [],
+        legendHidden: current.legendHidden === true,
+        sidebarEntryEnabled: current.sidebarEntryEnabled !== false,
+        conversationTabEnabled: current.conversationTabEnabled !== false,
+        setupEntryEnabled: current.setupEntryEnabled !== false,
       }),
       (ok) => {
         setSaving(false)
@@ -375,18 +377,12 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
   /** 写入整份偏好（含新的 squads）；理由同 {@link persistPresets}。 */
   const persistSquads = (next: WireRoleSquad[]): void => {
     if (prefs === null) return
-    const full: RoundTablePrefs = { ...prefs, squads: next }
-    setPrefs(full)
-    void rpc<RoundTablePrefs>('roundtable/prefs.set', withoutMeetingDefaults(full))
-      .then((result) => {
-        if (result.ok) {
-          setPrefs(result.value)
-          setSquadNotice('saved')
-        } else {
-          setSquadNotice('failed')
-        }
-      })
-      .catch(() => setSquadNotice('failed'))
+    patch({ squads: next })
+    setSquadNotice(null)
+    enqueuePrefsWrite(
+      (current) => ({ ...current, squads: next }),
+      (ok) => setSquadNotice(ok ? 'saved' : 'failed'),
+    )
   }
 
   const openSquadForm = (squad?: WireRoleSquad): void => {
