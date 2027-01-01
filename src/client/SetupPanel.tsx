@@ -88,7 +88,7 @@ export function SetupPanel(props: SetupPanelProps): React.JSX.Element {
           <div className={styles.settingsSectionTitle}>{t('setupPanelSettingsTitle')}</div>
           <div className={styles.settingsSectionHint}>{t('setupPanelSettingsHint')}</div>
         </div>
-        <RoundTableSettings rpc={rpc} t={t} />
+        <RoundTableSettings rpc={rpc} t={t} wide />
       </div>
     </div>
   )

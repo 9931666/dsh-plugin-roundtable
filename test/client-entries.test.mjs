@@ -74,8 +74,10 @@ function loadClientBundle() {
  * 与宿主同形的最小 ctx：`inject` 保存回调并返回幂等 disposer（注销时跑回调
  * 里那份注册的清理），所以"注销是否真的发生"可以直接用 registry 断言。
  */
-function fakeCtx() {
+function fakeCtx(options = {}) {
   const registered = []
+  /** 模拟其他插件已占用的席位（只用于 entries() 探测，不参与注册/注销）。 */
+  const preRegistered = options.preRegistered ?? []
   return {
     registered,
     ctx: {
@@ -90,6 +92,11 @@ function fakeCtx() {
         bind(ns) { return (key) => `${ns}:${key}` },
       },
       slots: {
+        entries(key) {
+          return [...preRegistered, ...registered]
+            .filter((row) => row.entry.name === key)
+            .map((row) => ({ options: row.entry }))
+        },
         inject(_key, callback) {
           let active = callback()
           return () => {
@@ -100,6 +107,9 @@ function fakeCtx() {
           }
         },
         register(entry, component) {
+          if (typeof options.failRegister === 'function' && options.failRegister(entry)) {
+            throw new Error(`simulated slot registration failure at ${entry.name}`)
+          }
           const row = { entry, component }
           registered.push(row)
           let disposed = false
@@ -266,4 +276,74 @@ test('入口开关互相独立：关标签页不影响侧栏；关旧侧栏不�
   } finally {
     restoreFetch()
   }
+})
+
+test('席位被其他插件占用：main/sidebar 成对自动换后缀，设置页 id 也让位，不抛错', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
+  const { exports } = loadClientBundle()
+  const { registered, ctx } = fakeCtx({
+    preRegistered: [
+      { entry: { name: 'main', key: 'roundtable' }, component: null },
+      { entry: { name: 'sidebar.panellist', id: 'roundtable' }, component: null },
+      { entry: { name: 'main', key: 'roundtable-setup' }, component: null },
+      { entry: { name: 'sidebar.panellist', id: 'roundtable-setup' }, component: null },
+      { entry: { name: 'settings.section', id: 'roundtable' }, component: null },
+    ],
+  })
+  const restoreFetch = stubFetch(() => ({
+    sidebarEntryEnabled: true,
+    conversationTabEnabled: true,
+    setupEntryEnabled: true,
+  }))
+  try {
+    exports.apply(ctx)
+    await settle()
+  } finally {
+    restoreFetch()
+  }
+
+  assert.ok(hasMain(registered, 'roundtable-2'), '旧圆桌 main 应换成 roundtable-2')
+  assert.ok(hasRow(registered, 'roundtable-2'), '旧圆桌侧栏行应与 main 用同一个后缀 id')
+  assert.ok(hasMain(registered, 'roundtable-setup-2'), '会议设置 main 应换成 roundtable-setup-2')
+  assert.ok(hasRow(registered, 'roundtable-setup-2'), '会议设置侧栏行应与 main 用同一个后缀 id')
+  const settings = registered.filter((row) => row.entry.name === 'settings.section')
+  assert.ok(settings.some((row) => row.entry.id === 'roundtable-2'), '设置页 id 被占用时也应让位')
+
+  for (const id of ['roundtable-2', 'roundtable-setup-2']) {
+    const mainIndex = registered.findIndex((row) => row.entry.name === 'main' && row.entry.key === id)
+    const rowIndex = registered.findIndex((row) => row.entry.name === 'sidebar.panellist' && row.entry.id === id)
+    assert.ok(mainIndex >= 0 && rowIndex >= 0 && mainIndex < rowIndex, `${id}: main 必须先于 sidebar 行注册`)
+  }
+})
+
+test('单个席位注册抛错被隔离：apply 不抛错，其他入口继续注册且不留下空面板入口', { skip: BUNDLE_READY ? false : SKIP_REASON }, async () => {
+  const { exports, window } = loadClientBundle()
+  const { registered, ctx } = fakeCtx({
+    failRegister: (entry) =>
+      entry.name === 'settings.section'
+      || (entry.name === 'main' && entry.key === 'roundtable-setup'),
+  })
+  const restoreFetch = stubFetch(() => ({
+    sidebarEntryEnabled: true,
+    conversationTabEnabled: true,
+    setupEntryEnabled: true,
+  }))
+  try {
+    assert.doesNotThrow(() => exports.apply(ctx), '单个席位失败不得让整个客户端插件 apply 失败')
+    await settle()
+  } finally {
+    restoreFetch()
+  }
+
+  assert.ok(!hasMain(registered, 'roundtable-setup'), '会议设置 main 注册失败（模拟）')
+  assert.ok(!hasRow(registered, 'roundtable-setup'), 'main 失败时不能留下指向空面板的侧栏行')
+  assert.ok(hasMain(registered, 'roundtable'), '旧圆桌 main 不应受牵连')
+  assert.ok(hasRow(registered, 'roundtable'), '旧圆桌侧栏行不应受牵连')
+  const list = names(registered)
+  assert.ok(list.includes('conversation.view'), '会话标签页不应受牵连')
+  assert.ok(list.includes('shell.overlay'), '全局浮层不应受牵连')
+  assert.ok(!list.includes('settings.section'), '设置页注册失败（模拟）')
+
+  // 偏好广播的监听仍在：触发一次不应抛错。
+  assert.doesNotThrow(() => window.dispatch('roundtable:prefs-changed'))
+  await settle()
 })

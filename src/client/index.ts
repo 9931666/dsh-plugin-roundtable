@@ -79,11 +79,79 @@ interface EntryPrefs {
 /** `roundtable:prefs-changed`：设置页保存成功后广播的 window 事件名。 */
 const PREFS_CHANGED_EVENT = 'roundtable:prefs-changed'
 
+const NOOP_DISPOSER = (): void => {}
+
+/**
+ * 可选 UI 席位的失败隔离。
+ *
+ * 宿主对 `main`（keyed）与 `sidebar.panellist`（list）在同一 key/id、同优先级
+ * 上的重复注册会直接抛错；旧版 `rightbar.session` 冲突更曾让整个宿主报
+ * "Failed to load plugins"。任何单个席位冲突、宿主契约变化或其他插件先占位，
+ * 都只放弃该席位并留一条告警，绝不让整个客户端插件 `apply` 失败。
+ */
+function guardUiSeat<T>(label: string, run: () => T): T | undefined {
+  try {
+    return run()
+  } catch (error) {
+    try {
+      console.warn(`[roundtable] UI seat skipped (${label}):`, error)
+    } catch {
+      // 日志失败不能影响插件加载
+    }
+    return undefined
+  }
+}
+
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'roundtable: dictionaries')
 
   // `ctx.slots` is the host's real SlotRegistry face (see ui-slots-anchor.d.ts).
   const slots: Slots = ctx.slots
+
+  type SlotKey = Parameters<Slots['entries']>[0]
+
+  /**
+   * 某个 keyed/list 席位是否已被占用。用 `entries()` 而非 `entriesOfSlot()`：
+   * 前者包含被其他优先级遮蔽的条目，能避免"注册成功但永远不显示"的隐形冲突。
+   */
+  const seatTaken = (slotKey: SlotKey, field: 'key' | 'id', value: string): boolean => {
+    try {
+      if (typeof slots.entries !== 'function') return false
+      return slots.entries(slotKey).some((row) => {
+        const candidate = row as {
+          options?: Record<string, unknown>
+          entry?: Record<string, unknown>
+        }
+        const options = candidate.options ?? candidate.entry ?? (candidate as Record<string, unknown>)
+        return options[field] === value
+      })
+    } catch {
+      return false
+    }
+  }
+
+  /** 首选 `base`；被其他插件占用时改用 `base-2`、`base-3`…（1~16 次探测）。 */
+  const pickFreeSeat = (base: string, slotKey: SlotKey, field: 'key' | 'id'): string => {
+    for (let i = 0; i < 16; i += 1) {
+      const candidate = i === 0 ? base : `${base}-${i + 1}`
+      if (!seatTaken(slotKey, field, candidate)) return candidate
+    }
+    return `${base}-${Date.now().toString(36)}`
+  }
+
+  /**
+   * 侧栏行 id 与 `main` key 必须是同一个字符串。探测两边：任一被占用就整体
+   * 换后缀，保证我们的行永远指向我们自己的面板，也不会顶掉别人的面板。
+   */
+  const pickFreePanelId = (base: string): string => {
+    for (let i = 0; i < 16; i += 1) {
+      const candidate = i === 0 ? base : `${base}-${i + 1}`
+      if (!seatTaken('main', 'key', candidate) && !seatTaken('sidebar.panellist', 'id', candidate)) {
+        return candidate
+      }
+    }
+    return `${base}-${Date.now().toString(36)}`
+  }
 
   // Optional transport: read lazily so this plugin loads whether or not the
   // host's generic connection channel is mounted in the current profile.
@@ -121,19 +189,21 @@ export function apply(ctx: Context): void {
   let tabDisposer: (() => void) | undefined
   const mountTab = (): void => {
     if (tabDisposer !== undefined) return
-    tabDisposer = slots.inject('conversation.view', () => slots.register({
-      name: 'conversation.view',
-      id: 'roundtable',
-      order: 30,
-      label: () => ctx.locale.bind(NS)('tab'),
-      locale: NS,
-      inject: viewInjected,
-    }, withSlotBoundary(RoundTableView)))
+    tabDisposer = guardUiSeat('conversation.view', () => slots.inject('conversation.view', () => (
+      guardUiSeat('conversation.view register', () => slots.register({
+        name: 'conversation.view',
+        id: pickFreeSeat('roundtable', 'conversation.view', 'id'),
+        order: 30,
+        label: () => ctx.locale.bind(NS)('tab'),
+        locale: NS,
+        inject: viewInjected,
+      }, withSlotBoundary(RoundTableView))) ?? NOOP_DISPOSER
+    )))
   }
   const unmountTab = (): void => {
     const dispose = tabDisposer
     tabDisposer = undefined
-    dispose?.()
+    guardUiSeat('conversation.view unmount', () => dispose?.())
   }
 
   // ---- Sidebar entry + global panel (sidebar.panellist / main) ---------
@@ -145,31 +215,44 @@ export function apply(ctx: Context): void {
     rpc,
     t: ctx.locale.bind(NS) as (key: string) => string,
   })
-  let mainDisposer: (() => void) | undefined
-  let rowDisposer: (() => void) | undefined
+  let panelDisposer: (() => void) | undefined
   const mountSidebarEntry = (): void => {
-    if (rowDisposer !== undefined) return
-    mainDisposer = slots.inject('main', () => slots.register({
-      name: 'main',
-      key: 'roundtable',
-      locale: NS,
-      inject: panelInjected,
-    }, withSlotBoundary(RoundTablePanel)))
-    rowDisposer = slots.inject('sidebar.panellist', () => slots.register({
-      name: 'sidebar.panellist',
-      id: 'roundtable',
-      order: 40,
-      label: () => ctx.locale.bind(NS)('sidebarEntry'),
-      locale: NS,
-    }, withSlotBoundary(RoundTableSidebarIcon)))
+    if (panelDisposer !== undefined) return
+    panelDisposer = guardUiSeat('roundtable sidebar entry', () => slots.inject('main', () => {
+      const panelId = pickFreePanelId('roundtable')
+      const disposeMain = guardUiSeat('roundtable main register', () => slots.register({
+        name: 'main',
+        key: panelId,
+        locale: NS,
+        inject: panelInjected,
+      }, withSlotBoundary(RoundTablePanel)))
+      // 主面板没占上（冲突/宿主契约变化）：不放入口，避免点行时 selectPanel 抛错。
+      if (disposeMain === undefined) return NOOP_DISPOSER
+
+      let disposed = false
+      // 行必须等 main 注册成功后才注入；回调可能被宿主拖到 main 已注销之后。
+      const disposeRowInject = guardUiSeat('roundtable sidebar row inject', () => slots.inject('sidebar.panellist', () => {
+        if (disposed) return NOOP_DISPOSER
+        return guardUiSeat('roundtable sidebar row register', () => slots.register({
+          name: 'sidebar.panellist',
+          id: panelId,
+          order: 40,
+          label: () => ctx.locale.bind(NS)('sidebarEntry'),
+          locale: NS,
+        }, withSlotBoundary(RoundTableSidebarIcon))) ?? NOOP_DISPOSER
+      }))
+
+      return () => {
+        disposed = true
+        guardUiSeat('roundtable sidebar row unmount', () => disposeRowInject?.())
+        guardUiSeat('roundtable main unmount', () => disposeMain())
+      }
+    }) ?? NOOP_DISPOSER)
   }
   const unmountSidebarEntry = (): void => {
-    const row = rowDisposer
-    rowDisposer = undefined
-    row?.()
-    const main = mainDisposer
-    mainDisposer = undefined
-    main?.()
+    const dispose = panelDisposer
+    panelDisposer = undefined
+    guardUiSeat('roundtable sidebar entry unmount', () => dispose?.())
   }
 
   // ---- 会议设置入口（rc.21 M1）：侧边栏 main 面板 + 行 --------------------
@@ -181,32 +264,44 @@ export function apply(ctx: Context): void {
   const setupIconInjected = (): { t: (key: string) => string } => ({
     t: ctx.locale.bind(NS) as (key: string) => string,
   })
-  let setupMainDisposer: (() => void) | undefined
-  let setupRowDisposer: (() => void) | undefined
+  let setupPanelDisposer: (() => void) | undefined
   const mountSetupEntry = (): void => {
-    if (setupRowDisposer !== undefined) return
-    setupMainDisposer = slots.inject('main', () => slots.register({
-      name: 'main',
-      key: 'roundtable-setup',
-      locale: NS,
-      inject: setupInjected,
-    }, withSlotBoundary(SetupPanel)))
-    setupRowDisposer = slots.inject('sidebar.panellist', () => slots.register({
-      name: 'sidebar.panellist',
-      id: 'roundtable-setup',
-      order: 41,
-      label: () => ctx.locale.bind(NS)('setupSidebarEntry'),
-      locale: NS,
-      inject: setupIconInjected,
-    }, withSlotBoundary(SetupSidebarIcon)))
+    if (setupPanelDisposer !== undefined) return
+    setupPanelDisposer = guardUiSeat('roundtable-setup sidebar entry', () => slots.inject('main', () => {
+      const panelId = pickFreePanelId('roundtable-setup')
+      const disposeMain = guardUiSeat('roundtable-setup main register', () => slots.register({
+        name: 'main',
+        key: panelId,
+        locale: NS,
+        inject: setupInjected,
+      }, withSlotBoundary(SetupPanel)))
+      // 主面板没占上：不放入口，避免点行时 selectPanel 找不到面板。
+      if (disposeMain === undefined) return NOOP_DISPOSER
+
+      let disposed = false
+      const disposeRowInject = guardUiSeat('roundtable-setup sidebar row inject', () => slots.inject('sidebar.panellist', () => {
+        if (disposed) return NOOP_DISPOSER
+        return guardUiSeat('roundtable-setup sidebar row register', () => slots.register({
+          name: 'sidebar.panellist',
+          id: panelId,
+          order: 41,
+          label: () => ctx.locale.bind(NS)('setupSidebarEntry'),
+          locale: NS,
+          inject: setupIconInjected,
+        }, withSlotBoundary(SetupSidebarIcon))) ?? NOOP_DISPOSER
+      }))
+
+      return () => {
+        disposed = true
+        guardUiSeat('roundtable-setup sidebar row unmount', () => disposeRowInject?.())
+        guardUiSeat('roundtable-setup main unmount', () => disposeMain())
+      }
+    }) ?? NOOP_DISPOSER)
   }
   const unmountSetupEntry = (): void => {
-    const row = setupRowDisposer
-    setupRowDisposer = undefined
-    row?.()
-    const main = setupMainDisposer
-    setupMainDisposer = undefined
-    main?.()
+    const dispose = setupPanelDisposer
+    setupPanelDisposer = undefined
+    guardUiSeat('roundtable-setup sidebar entry unmount', () => dispose?.())
   }
 
   // ---- Settings page (settings.section) --------------------------------
@@ -214,23 +309,27 @@ export function apply(ctx: Context): void {
     rpc,
     t: ctx.locale.bind(NS) as (key: string) => string,
   })
-  slots.inject('settings.section', () => slots.register({
-    name: 'settings.section',
-    id: 'roundtable',
-    order: 40,
-    label: () => ctx.locale.bind(NS)('settingsNav'),
-    locale: NS,
-    inject: settingsInjected,
-  }, withSlotBoundary(RoundTableSettings)))
+  guardUiSeat('settings.section', () => slots.inject('settings.section', () => (
+    guardUiSeat('settings.section register', () => slots.register({
+      name: 'settings.section',
+      id: pickFreeSeat('roundtable', 'settings.section', 'id'),
+      order: 40,
+      label: () => ctx.locale.bind(NS)('settingsNav'),
+      locale: NS,
+      inject: settingsInjected,
+    }, withSlotBoundary(RoundTableSettings))) ?? NOOP_DISPOSER
+  )))
 
   // ---- Tool view (tool.call.toolview, keyed by tool name) ---------------
   // 只认领本插件自己的工具名：宿主的 key 域是开放的，且"注册自己的工具是
   // additive"——未认领的 key 才回退到通用 tool 行，所以这不会影响任何其他工具。
   // 槽不存在时 inject 回调不执行，属安全降级。
-  slots.inject('tool.call.toolview', () => slots.register({
-    name: 'tool.call.toolview',
-    key: 'roundtable_status',
-  }, withSlotBoundary(RoundTableStatusView)))
+  guardUiSeat('tool.call.toolview', () => slots.inject('tool.call.toolview', () => (
+    guardUiSeat('tool.call.toolview register', () => slots.register({
+      name: 'tool.call.toolview',
+      key: 'roundtable_status',
+    }, withSlotBoundary(RoundTableStatusView))) ?? NOOP_DISPOSER
+  )))
 
   // ---- 全局会议设置浮层（shell.overlay，root list；宿主层本身点击穿透）---
   const overlayInjected = (): SetupOverlayInjected => ({
@@ -239,13 +338,15 @@ export function apply(ctx: Context): void {
   })
   // 浮层不随 sidebarEntryEnabled 隐藏：它是“任何页面都能出现”的待确认卡入口；
   // 关闭/最小化只是用户偏好，不代表取消。无 pending 时组件返回 null。
-  slots.inject('shell.overlay', () => slots.register({
-    name: 'shell.overlay',
-    id: 'roundtable-setup-overlay',
-    order: 60,
-    locale: NS,
-    inject: overlayInjected,
-  }, withSlotBoundary(SetupOverlay)))
+  guardUiSeat('shell.overlay', () => slots.inject('shell.overlay', () => (
+    guardUiSeat('shell.overlay register', () => slots.register({
+      name: 'shell.overlay',
+      id: pickFreeSeat('roundtable-setup-overlay', 'shell.overlay', 'id'),
+      order: 60,
+      locale: NS,
+      inject: overlayInjected,
+    }, withSlotBoundary(SetupOverlay))) ?? NOOP_DISPOSER
+  )))
 
   // ---- 两个入口的开关 --------------------------------------------------
   //

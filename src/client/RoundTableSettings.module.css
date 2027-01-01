@@ -35,6 +35,15 @@
   line-height: 1.6;
 }
 
+.rootWide {
+  max-width: 100%;
+}
+
+.rootWide .select,
+.rootWide .input {
+  max-width: 420px;
+}
+
 .field {
   display: flex;
   flex-direction: column;

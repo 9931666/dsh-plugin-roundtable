@@ -11,7 +11,7 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**359/359 测试通过**；本地构建、compatibility 45/45、verify-package --strict 21/21、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）。
+- **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**361/361 测试通过**；本地构建、compatibility 45/45、verify-package --strict 21/21、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）；面板内设置宽版铺满，UI 槽位注册加冲突隔离（占用时成对换后缀、单席位失败不拖垮 `apply`）。
 - **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 `656e021`；M2 `943bfc3`；M3 `86fcaf2`；M4 `012f885`；M5 `ed45822`；M6 `e1b0faf`；M7 已完成并包含在本轮本地提交中，本地 tag `v1.0.0-rc.21`（以 `git log`/`git tag` 为准）。**未 push、未 npm publish**。
 - **升级计划（已完成记录）**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。v2 是 rc.21 的权威设计记录；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
@@ -52,7 +52,7 @@
 | 宿主插件入口、inject、web 路由装配 | `src/index.ts`、`src/harness-compat.ts` |
 | 所有 `roundtable_*` 工具的定义 | `src/tools.ts`（grep `name: 'roundtable_`） |
 | 开会前设置卡（当前实现） | `src/plan.ts`、`src/tools.ts` 的 `roundtable_plan_meeting` |
-| 开会前设置卡（v2 新实现，M1 已完成） | `src/plan-session.ts`、`src/client/SetupCard.tsx` / `SetupOverlay.tsx` / `SetupPanel.tsx` / `setup-store.ts`，见 §2.1；`SetupPanel.tsx` 底部直接复用 `RoundTableSettings.tsx` 的全部设置分组，入口开关沿用 `setupEntryEnabled`（`test/setup-panel-settings.test.mjs`） |
+| 开会前设置卡（v2 新实现，M1 已完成） | `src/plan-session.ts`、`src/client/SetupCard.tsx` / `SetupOverlay.tsx` / `SetupPanel.tsx` / `setup-store.ts`，见 §2.1；`SetupPanel.tsx` 底部直接复用 `RoundTableSettings.tsx` 的全部设置分组（传 `wide` 铺满），入口开关沿用 `setupEntryEnabled`（`test/setup-panel-settings.test.mjs`）；UI 槽位冲突隔离在 `src/client/index.ts`（`guardUiSeat` / `pickFreePanelId`，`test/client-entries.test.mjs`） |
 | 工具库（M2 已完成） | `src/tool-library.ts`、`src/tool-policy.ts`、`src/client/ToolLibrarySettings.tsx`；适配器协议见 `docs/TOOL-ADAPTER-SPEC.md` |
 | 会议创建 | `src/tools.ts` 的 `roundtable_create`、`src/state.ts` |
 | 专家节点 / 子代理启动 | `src/members.ts`、`src/node-events.ts`、`src/routing.ts` |
@@ -206,7 +206,7 @@ npm pack
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
 - 客户端改动：构建后刷新页面；宿主半体（`inject`/事件/RPC 通道/script）改动需要重启 DSH。
-- 当前基线：359/359 测试通过（rc.21 基线 356 项 + 2027-01-01 左侧会议设置面板追加 `test/setup-panel-settings.test.mjs` 3 项；M6 为 `test/m6-kb-guard.test.mjs` 10 项 + `test/m6-kb-index.test.mjs` 6 项）。在 Windows 沙箱下工具库适配器测试会因 `spawn EPERM` 无法起子进程，需在允许子进程管道的环境（完整权限）跑全量测试。
+- 当前基线：361/361 测试通过（rc.21 基线 356 项 + 2027-01-01 左侧会议设置面板追加 `test/setup-panel-settings.test.mjs` 3 项 + 槽位冲突/失败隔离 2 项 `test/client-entries.test.mjs`；M6 为 `test/m6-kb-guard.test.mjs` 10 项 + `test/m6-kb-index.test.mjs` 6 项）。在 Windows 沙箱下工具库适配器测试会因 `spawn EPERM` 无法起子进程，需在允许子进程管道的环境（完整权限）跑全量测试。
 - 本机 `DSH_HOME`/profile 可能在别处，先读 `package.json` / `src/version.ts`，别信旧文档里的路径。
 
 ---
@@ -223,14 +223,17 @@ npm pack
 8. **评审**：rc.21 已删除评审窗口自动弹（`reviewAutoShown` 等）；不要无意加回来。反馈条自动提示逻辑暂保持。
 9. **版本同步**：`package.json.version` 与 `src/version.ts::PLUGIN_VERSION` 必须一致；发布需要 `release-notes/v<version>.md`；版本基线相关文件同步（见 `scripts/compatibility.mjs` / `test/version.test.mjs`）。不要手改 `lib/` 代替源码重建。
 10. **不要 push / npm publish**；不要碰用户真实会话/会议数据；只读/写自己测试用的东西。
+11. **UI 席位注册必须防空位冲突**：`main`（keyed）与 `sidebar.panellist`（list）同 key/id、同优先级重复注册会直接抛错；任何单个席位冲突或宿主契约变化都不能冒泡到整个客户端插件 `apply`。用 `guardUiSeat` 隔离失败、`pickFreePanelId` 成对探测并换后缀；`main` 注册失败时不要放侧栏行（`test/client-entries.test.mjs` 守）。
 
 ---
 
 ## 7. rc.21 交付状态（已完成）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1–M7 全部完成；最终验证：双端 typecheck、**359/359** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 21/21。版本 `1.0.0-rc.21`，本地 commit `feat: rc.21 M7 docs and release` 与 tag `v1.0.0-rc.21` 已准备；**未 push、未 npm publish**。
+> **进度更新（2027-01-01）**：M1–M7 全部完成；最终验证：双端 typecheck、**361/361** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 21/21。版本 `1.0.0-rc.21`，本地 commit `feat: rc.21 M7 docs and release` 与 tag `v1.0.0-rc.21` 已准备；**未 push、未 npm publish**。
 >
 > **2027-01-01 追加 UI**：左侧「会议设置」面板底部复用设置页 `RoundTableSettings` 的全部设置分组（默认模式/预算、入口、面板、工具库、提示词、路由偏好、角色预设、阵容、反馈、保存设置）；设置页入口开关文案改为「在左侧显示「会议设置」」，偏好键仍为 `setupEntryEnabled`，关掉后侧边栏入口与面板一起消失。左侧面板与设置页共用同一实现和保存逻辑，改完点「保存设置」即生效；客户端改动构建后刷新页面即可。
+>
+> **2027-01-01 追加 UI（二）**：左侧面板内的基础设置改传 `wide` 铺满面板宽度（设置页仍保持 620px 阅读宽度）；`main`/`sidebar.panellist`/`conversation.view`/`settings.section`/`shell.overlay` 注册前用 `entries()` 探测占用，冲突时成对加 `-2`/`-3` 后缀；任何单席位注册抛错被 `guardUiSeat` 隔离，`main` 失败时不放对应侧栏行；另嵌套注入保证 `main` 先于侧栏行注册。已核对当前 profile 其他插件占用：`trkb`（TreeRouteKB）、`zcode-start-plan`、`plugins`（插件市场），与本插件 `roundtable` / `roundtable-setup` 不冲突。
 
 - **权威计划**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。

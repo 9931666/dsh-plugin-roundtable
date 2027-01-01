@@ -29,6 +29,11 @@ test('会议设置面板底部复用 RoundTableSettings，且位于设置卡之�
   assert.ok(card >= 0, 'SetupPanel 应继续渲染 SetupCard')
   assert.ok(settings > card, '圆桌基础设置应渲染在待确认/最近确认设置卡之后')
   assert.ok(panel.includes('settingsSection'), '应使用独立分组样式包裹基础设置')
+  assert.ok(panel.includes('<RoundTableSettings rpc={rpc} t={t} wide />'), '面板内的基础设置应铺满宽度')
+
+  const settingsSource = readClient('RoundTableSettings.tsx')
+  assert.ok(settingsSource.includes('wide?: boolean'), 'RoundTableSettings 应提供宽版开关')
+  assert.ok(settingsSource.includes('styles.rootWide'), '宽版应使用独立样式类')
 
   const index = readClient('index.ts')
   assert.ok(

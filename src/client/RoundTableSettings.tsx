@@ -19,7 +19,12 @@ export interface RoundTableSettingsInjected {
   t: (key: string) => string
 }
 
-export interface RoundTableSettingsProps extends RoundTableSettingsInjected {}
+export interface RoundTableSettingsProps extends RoundTableSettingsInjected {
+  /**
+   * 嵌入左侧「会议设置」面板时铺满面板宽度（默认设置页保持 620px 阅读宽度）。
+   */
+  wide?: boolean
+}
 
 /** E1/E3 反馈的评分文案（列表元数据显示）。 */
 const RATING_LABEL: Record<WireFeedbackEntry['rating'], string> = {
@@ -60,7 +65,7 @@ function withoutMeetingDefaults(prefs: RoundTablePrefs): Record<string, unknown>
 }
 
 export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.Element {
-  const { rpc, t } = props
+  const { rpc, t, wide = false } = props
   const [prefs, setPrefs] = useState<RoundTablePrefs | null>(null)
   /**
    * `prefs` 的同步镜像。
@@ -476,7 +481,7 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
   const squads = Array.isArray(prefs.squads) ? prefs.squads : []
 
   return (
-    <div className={styles.root}>
+    <div className={wide ? `${styles.root} ${styles.rootWide}` : styles.root}>
       <div className={styles.field}>
         <label className={styles.label}>{t('settingsDefaultMode')}</label>
         <select
