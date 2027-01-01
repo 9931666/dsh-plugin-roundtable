@@ -34,6 +34,8 @@ export interface ToolMeetingPolicy {
   meetingId: string
   workspace: string
   toolsEnabled: boolean
+  /** M5：本场是否开启「路由偏好」（默认关；单场高级开关可覆盖）。 */
+  routingEnabled: boolean
   actors: Map<string, ToolActorPolicy>
   prompts: Map<string, string>
 }
@@ -144,6 +146,7 @@ export class ToolPolicyRegistry {
     this.remove(meeting.id, workspace)
     if (meeting.status === 'ended' || meeting.status === 'archived') return
     const toolsEnabled = meeting.advanced?.tools?.enabled === true
+    const routingEnabled = meeting.advanced?.routing?.enabled === true
     const actors = new Map<string, ToolActorPolicy>()
     const prompts = new Map<string, string>()
     const addActor = (agentId: string, nodeKey: string | null, isCaptain: boolean): void => {
@@ -170,6 +173,7 @@ export class ToolPolicyRegistry {
       meetingId: meeting.id,
       workspace,
       toolsEnabled,
+      routingEnabled,
       actors,
       prompts,
     }
@@ -214,6 +218,16 @@ export class ToolPolicyRegistry {
     const binding = this.agents.get(agentId)
     if (binding === undefined) return ''
     return this.meetings.get(this.keyOf(binding.meetingId, binding.workspace))?.prompts.get(agentId) ?? ''
+  }
+
+  /**
+   * M5：该主持人当前是否处于一场已开启「路由偏好」的进行中会议。
+   * 只认主持人 session（专家不应看到、也不该使用路由偏好提示）。
+   */
+  routingEnabledFor(agentId: string): boolean {
+    const binding = this.agents.get(agentId)
+    if (binding === undefined || !binding.actor.isCaptain) return false
+    return this.meetings.get(this.keyOf(binding.meetingId, binding.workspace))?.routingEnabled === true
   }
 
   clear(): void {

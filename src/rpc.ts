@@ -66,6 +66,7 @@ import type { ToolLibrary } from './tool-library.ts'
 import type { ToolPolicyRegistry } from './tool-policy.ts'
 import type { PromptAssetService } from './prompt-assets.ts'
 import type { PromptSelection } from './prompt-compose.ts'
+import { sanitizeRoutingPreferences } from './routing-preferences.ts'
 
 /** RPC result envelope (mirrors the apiproxy wire shape). */
 export type RpcResult<T> =
@@ -268,6 +269,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               meetingDefaults: prefs.meetingDefaults ?? defaultMeetingDefaults(prefs.feedbackEnabled),
               toolDefaults: Array.isArray(prefs.toolDefaults) ? prefs.toolDefaults : [],
               promptDefaults: prefs.promptDefaults ?? defaultPromptDefaults(),
+              routingPreferences: sanitizeRoutingPreferences(prefs.routingPreferences),
               rolePresets: sanitizeRolePresets(prefs.rolePresets),
               squads: sanitizeSquads(prefs.squads),
             })
@@ -285,6 +287,9 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
             if (patch.legendHidden !== undefined) sanitized.legendHidden = patch.legendHidden === true
             if (patch.rolePresets !== undefined) sanitized.rolePresets = sanitizeRolePresets(patch.rolePresets)
             if (patch.squads !== undefined) sanitized.squads = sanitizeSquads(patch.squads)
+            if (patch.routingPreferences !== undefined) {
+              sanitized.routingPreferences = sanitizeRoutingPreferences(patch.routingPreferences)
+            }
             const next = await runtime.prefs.update(sanitized)
             return ok<RoundTablePreferences>({
               defaultMode: next.defaultMode,
@@ -303,6 +308,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               meetingDefaults: next.meetingDefaults ?? defaultMeetingDefaults(next.feedbackEnabled),
               toolDefaults: Array.isArray(next.toolDefaults) ? next.toolDefaults : [],
               promptDefaults: next.promptDefaults ?? defaultPromptDefaults(),
+              routingPreferences: sanitizeRoutingPreferences(next.routingPreferences),
               rolePresets: sanitizeRolePresets(next.rolePresets),
               squads: sanitizeSquads(next.squads),
             })

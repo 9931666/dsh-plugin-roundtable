@@ -50,6 +50,7 @@ import { createToolLibrary } from './tool-library.ts'
 import { ToolPolicyRegistry, createToolGuard } from './tool-policy.ts'
 import { createPromptAssetService } from './prompt-assets.ts'
 import { listMeetings, readMeeting } from './state.ts'
+import { renderRoutingPreferencesPrompt } from './routing-preferences.ts'
 
 export const name = 'roundtable'
 
@@ -197,6 +198,19 @@ export function apply(ctx: Context, config: Config): void {
     toolPolicy,
     refreshToolPolicies,
   }
+
+  // M5：路由偏好只在本场高级开关开启时注入主持人提示；规则列表实时读取偏好，
+  // 因此会议中改设置页即可生效。关闭时返回空串（零 token）。专家看不到这一段。
+  ctx.systemPrompt.section({
+    name: 'roundtable:routing',
+    order: (config.promptSectionOrder ?? 116) + 2,
+    text: (context) => {
+      const sessionId = context.session?.id
+      if (sessionId === undefined) return ''
+      if (!toolPolicy.routingEnabledFor(String(sessionId))) return ''
+      return renderRoutingPreferencesPrompt(runtime.prefs.get().routingPreferences)
+    },
+  })
 
   // 偏好里的 defaultMode 就是"设置页那一层"：用户一改，后续新建会议立即采用。
   const applyDefaultMode = (preference: RoundTablePreferences): void => {

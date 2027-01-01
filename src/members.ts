@@ -65,6 +65,7 @@ const NODE_DENIED_TOOLS: readonly string[] = [
   'roundtable_plan_meeting',
   'roundtable_add_node',
   'roundtable_remove_node',
+  'roundtable_route_expert',
   'roundtable_connect',
   'roundtable_disconnect',
   'roundtable_request_decision',

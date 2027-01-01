@@ -11,6 +11,7 @@ import type { RpcCaller, RoundTablePrefs, WireFeedbackEntry, WireProviderOption,
 import { InlineIcon } from './icons.tsx'
 import { ToolLibrarySettings } from './ToolLibrarySettings.tsx'
 import { PromptSettings } from './PromptSettings.tsx'
+import { RoutingPreferencesSettings } from './RoutingPreferencesSettings.tsx'
 import styles from './RoundTableSettings.module.css'
 
 export interface RoundTableSettingsInjected {
@@ -614,6 +615,13 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
         t={t}
         value={prefs.promptDefaults}
         onChange={(next) => patch({ promptDefaults: next })}
+      />
+      <div className={styles.sectionDivider} />
+      <RoutingPreferencesSettings
+        t={t}
+        providers={providers}
+        value={prefs.routingPreferences ?? []}
+        onChange={(next) => patch({ routingPreferences: next })}
       />
       <div className={styles.sectionDivider} />
       <div className={styles.field}>

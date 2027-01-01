@@ -81,7 +81,10 @@ test('工具 description 总量上限：工具 schema 同样随每次请求下�
   // 从 12900 调到 13900 留一点余量。再新增工具前仍必须先问：能否并进现有参数？
   // 2027-01-01 rc.21 M3：v2 §2.3 要求把方向类边界与 scope 例外写进工具说明，
   // 并新增 scope 参数；request_decision 的说明因此变长。上限随 M3 调到 14500。
-  assert.ok(total <= 14_500, `工具 description 总量涨到 ${total} 字符（上限 14500），见 scripts/prompt-budget.mjs`)
+  // 2027-01-01 rc.21 M5：v2 §2.6 要求新增主持人专属工具 roundtable_route_expert
+  // （说明 + 六个参数描述），并保留“从下一步生效/失败不改旧路由/仅宿主模型目录”
+  // 契约；总量从 14288 涨到 15154，上限随 M5 调到 15300。
+  assert.ok(total <= 15_300, `工具 description 总量涨到 ${total} 字符（上限 15300），见 scripts/prompt-budget.mjs`)
 })
 
 test('charter 体积上限：它进入每一位专家的 persona', () => {

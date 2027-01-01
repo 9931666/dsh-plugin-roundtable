@@ -494,6 +494,26 @@ export type RoundTableKey =
   | 'promptsCategoryPersona'
   | 'promptsCategoryCharter'
   | 'promptsCategoryRedteam'
+  | 'routingTitle'
+  | 'routingHint'
+  | 'routingEmpty'
+  | 'routingAdd'
+  | 'routingTag'
+  | 'routingTagPlaceholder'
+  | 'routingDescription'
+  | 'routingDescriptionPlaceholder'
+  | 'routingModel'
+  | 'routingEffort'
+  | 'routingEffortPlaceholder'
+  | 'routingEnabled'
+  | 'routingEdit'
+  | 'routingDelete'
+  | 'routingSave'
+  | 'routingCancel'
+  | 'routingInvalid'
+  | 'routingLimit'
+  | 'routingTruncated'
+  | 'routingSaveHint'
   | 'setupPerExpertPrompts'
   | 'setupInheritSharedPrompts'
   | 'setupExpertPromptOverride'
@@ -996,6 +1016,26 @@ export const zh: Record<RoundTableKey, string> = {
   promptsCategoryPersona: '专家 persona',
   promptsCategoryCharter: '会议总纲',
   promptsCategoryRedteam: '红队',
+  routingTitle: '任务分配偏好（给主持人）',
+  routingHint: '给主持人的预写设定：什么任务特征 → 希望用哪个宿主模型路由。规则只是建议，主持人在创建专家或会议中切换模型时参考；插件不管理端口、base URL 或密钥。',
+  routingEmpty: '（暂无路由偏好规则）',
+  routingAdd: '新建规则',
+  routingTag: '属性标签',
+  routingTagPlaceholder: '如「重复高消耗」',
+  routingDescription: '解释说明（何时启用）',
+  routingDescriptionPlaceholder: '如「重复高消耗 + 无异议 + 不需要创新思考」',
+  routingModel: '希望专家模型路由',
+  routingEffort: '推理强度（可选）',
+  routingEffortPlaceholder: '留空 = 模型默认，如 high / medium / low',
+  routingEnabled: '启用',
+  routingEdit: '编辑',
+  routingDelete: '删除',
+  routingSave: '保存规则',
+  routingCancel: '取消',
+  routingInvalid: '属性标签、解释说明、provider 与 model 都不能为空',
+  routingLimit: '最多 {max} 条路由规则',
+  routingTruncated: '当前启用规则渲染后已超出主持人提示预算（{max} 字符），超出的 {omitted} 条会被截断；请精简或停用部分规则。',
+  routingSaveHint: '修改后点击页面底部「保存」生效；新会议需在设置卡的高级区开启「路由偏好」才会把规则注入主持人提示。',
   setupPerExpertPrompts: '逐专家提示词覆盖',
   setupInheritSharedPrompts: '继承共用提示词',
   setupExpertPromptOverride: '覆盖本场选择',
@@ -1492,6 +1532,26 @@ export const en: Record<RoundTableKey, string> = {
   promptsCategoryPersona: 'Expert persona',
   promptsCategoryCharter: 'Meeting charter',
   promptsCategoryRedteam: 'Red team',
+  routingTitle: 'Task routing preferences (for the captain)',
+  routingHint: 'Pre-written guidance for the captain: task traits → desired host model route. Rules are advisory; the captain consults them when creating experts or switching models mid-meeting. The plugin never manages ports, base URLs or keys.',
+  routingEmpty: '(No routing preference rules yet)',
+  routingAdd: 'New rule',
+  routingTag: 'Trait tag',
+  routingTagPlaceholder: 'e.g. "repetitive, high token use"',
+  routingDescription: 'When to use it',
+  routingDescriptionPlaceholder: 'e.g. "repetitive + no disagreement + no creative reasoning needed"',
+  routingModel: 'Preferred expert model route',
+  routingEffort: 'Reasoning effort (optional)',
+  routingEffortPlaceholder: 'Blank = model default, e.g. high / medium / low',
+  routingEnabled: 'Enabled',
+  routingEdit: 'Edit',
+  routingDelete: 'Delete',
+  routingSave: 'Save rule',
+  routingCancel: 'Cancel',
+  routingInvalid: 'Tag, description, provider and model are all required',
+  routingLimit: 'At most {max} routing rules',
+  routingTruncated: 'Enabled rules now exceed the captain prompt budget ({max} chars); {omitted} rule(s) will be truncated. Shorten or disable some rules.',
+  routingSaveHint: 'Click the page-level Save button to persist changes. New meetings must enable "Routing preferences" in the advanced section of the setup card before the rules are injected into the captain prompt.',
   setupPerExpertPrompts: 'Per-expert prompt overrides',
   setupInheritSharedPrompts: 'Inherit shared prompts',
   setupExpertPromptOverride: 'Override this meeting',

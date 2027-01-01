@@ -37,6 +37,7 @@ import { randomUUID } from 'node:crypto'
 import type { MeetingAdvancedSettings, RolePreset, RoleSquad, RoleSquadMember } from './types.ts'
 import { writeTextAtomic } from './state.ts'
 import { isAnswerFormat, type AnswerFormatId } from './prompt-compose.ts'
+import { sanitizeRoutingPreferences, type RoutingPreference } from './routing-preferences.ts'
 
 /* ------------------------------------------------------------------ *
  * 0. 偏好文件位置
@@ -99,6 +100,8 @@ export interface RoundTablePreferences {
   readonly toolDefaults: string[]
   /** M4：提示词片段/回答格式/红队风格的全局默认选择。 */
   readonly promptDefaults: PromptDefaults
+  /** M5：给主持人的任务分配路由偏好（规则列表；默认空）。 */
+  readonly routingPreferences: RoutingPreference[]
   /** B3：用户自建角色预设（全局偏好；不预置任何内置角色）。 */
   readonly rolePresets: RolePreset[]
   /** B3+：用户自建阵容预设（一次套用多位专家；同样不预置）。 */
@@ -187,6 +190,7 @@ export function defaultPreferences(defaultMode: RoundTablePreferences['defaultMo
     meetingDefaults: defaultMeetingDefaults(),
     toolDefaults: [],
     promptDefaults: defaultPromptDefaults(),
+    routingPreferences: [],
     rolePresets: [],
     squads: [],
   }
@@ -684,6 +688,8 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
     meetingDefaults: syncedMeetingDefaults,
     toolDefaults: pick('toolDefaults', base.toolDefaults, (value) => Array.isArray(value) ? sanitizeStringList(value, 'id') : undefined),
     promptDefaults: rawPromptDefaults,
+    routingPreferences: pick('routingPreferences', base.routingPreferences ?? [], (value) =>
+      Array.isArray(value) ? sanitizeRoutingPreferences(value) : undefined),
     rolePresets: pick('rolePresets', base.rolePresets, sanitizeRolePresets),
     squads: pick('squads', base.squads, sanitizeSquads),
   }

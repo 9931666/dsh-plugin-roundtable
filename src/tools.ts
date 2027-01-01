@@ -14,10 +14,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { Meeting, MeetingAdvancedSettings, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, PromptSnapshot, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
+import type { Meeting, MeetingAdvancedSettings, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, PromptSnapshot, ReviewRecord, RouteChange, SkillDelivery, UserAction } from './types.ts'
 import { ACTIVE_NODE_STATUSES, AGGREGATOR_KEY, CAPTAIN_KEY } from './types.ts'
 import {
   adjudicateClaim,
@@ -1262,6 +1264,131 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         }
       })
       return created
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'roundtable_route_expert',
+    description: 'Switch the model route of an existing expert node (captain only; rc.21 M5). Calls the host subagent selectModel contract; the new route takes effect from the expert\'s next step — an already prepared step still uses the old model. On success updates the node provider/model/reasoningEffort and appends routeHistory; on failure (model not in catalog, node missing, host unsupported) the old route is unchanged. Use host model catalog routes only; the plugin does not manage ports, base URLs or keys.',
+    parameters: {
+      name: { type: 'string', required: true, description: 'Expert node key to re-route (the `key` shown by roundtable_status).' },
+      provider: { type: 'string', required: true, description: 'Host model catalog provider id.' },
+      model: { type: 'string', required: true, description: 'Host model catalog model id.' },
+      reasoning_effort: { type: 'string', description: 'Optional adapter-owned reasoning-effort id (e.g. high / medium / low); omit to follow the model/adapter default.' },
+      reason: { type: 'string', description: 'Why this switch was made (recorded in routeHistory).' },
+      rule_tag: { type: 'string', description: 'Routing rule tag that prompted this switch, if any (recorded in routeHistory).' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          node_name: { type: 'string', required: true },
+          provider: { type: 'string', required: true },
+          model: { type: 'string', required: true },
+          reasoning_effort: { type: 'string', required: true },
+          effective_from: { type: 'string', required: true },
+          route_history_count: { type: 'integer', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `Node "${value.node_name}" re-routed to ${value.provider}/${value.model}${value.reasoning_effort === '' ? '' : ` @ ${value.reasoning_effort}`}. The new route takes effect from the expert's next step; any already prepared step still uses the old model. routeHistory now has ${value.route_history_count} entr${value.route_history_count === 1 ? 'y' : 'ies'}.`,
+      }],
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
+      const nodeKey = String(args.name ?? '').trim()
+      const provider = String(args.provider ?? '').trim()
+      const model = String(args.model ?? '').trim()
+      if (nodeKey === '') throw new Error('node name must not be empty')
+      if (provider === '' || model === '') throw new Error('provider and model must both be non-empty')
+      const reasoningRaw = args.reasoning_effort !== undefined ? String(args.reasoning_effort).trim() : ''
+      const reason = args.reason !== undefined ? String(args.reason).trim().slice(0, 400) : ''
+      const ruleTag = args.rule_tag !== undefined ? String(args.rule_tag).trim().slice(0, 64) : ''
+      const located = await locateCaptainMeeting(stateRoot, captain.id)
+      const meetingId = located.id
+      // 1) 会议锁内只做读-判：取出目标节点与旧路由，**不在锁内外呼**。
+      const target = await withCaptainLock(stateRoot, meetingId, captain.id, 'route experts', async (fresh) => {
+        const node = requireNode(fresh, nodeKey)
+        if (node.id === '') throw new Error(`node "${node.key}" has no live subagent session yet`)
+        return {
+          childId: node.id,
+          key: node.key,
+          provider: node.provider,
+          model: node.model,
+          reasoningEffort: node.reasoningEffort,
+        }
+      })
+      const subagents = ctx.subagents as unknown as {
+        selectModel?: (
+          childId: SessionId,
+          selection: { provider: string; model: string; reasoningEffort?: ReasoningEffortId },
+          authority: { kind: 'ancestor'; agent: Agent },
+          signal: AbortSignal,
+        ) => Promise<{ provider: string; model: string; reasoningEffort?: ReasoningEffortId }>
+      }
+      if (typeof subagents.selectModel !== 'function') {
+        throw new Error('the host does not expose subagents.selectModel — cannot switch an expert model (old route unchanged)')
+      }
+      const selection: { provider: string; model: string; reasoningEffort?: ReasoningEffortId } = {
+        provider,
+        model,
+        ...(reasoningRaw === '' ? {} : { reasoningEffort: ReasoningEffortId(reasoningRaw) }),
+      }
+      let selected: { provider: string; model: string; reasoningEffort?: ReasoningEffortId }
+      try {
+        // 2) 宿主外呼在锁外：验证模型目录并写入子会话。失败时会议记录保持旧路由。
+        selected = await subagents.selectModel(target.childId as SessionId, selection, { kind: 'ancestor', agent: captain }, exec.signal)
+      } catch (error: unknown) {
+        throw new Error(`failed to switch model for node "${target.key}": ${error instanceof Error ? error.message : String(error)} (old route unchanged)`)
+      }
+      // 3) 成功后再进锁，复核节点仍是同一个子会话后更新记录并留痕。
+      const applied = await withCaptainLock(stateRoot, meetingId, captain.id, 'route experts', async (fresh) => {
+        const node = fresh.nodes.find((candidate) => candidate.key === target.key && candidate.status !== 'removed')
+        if (node === undefined || node.id !== target.childId) {
+          throw new Error(`node "${target.key}" changed while switching models — the host accepted the new route, but the meeting record was not updated`)
+        }
+        const from: { provider?: string; model?: string; reasoningEffort?: string } = {
+          ...(target.provider === undefined ? {} : { provider: target.provider }),
+          ...(target.model === undefined ? {} : { model: target.model }),
+          ...(target.reasoningEffort === undefined ? {} : { reasoningEffort: target.reasoningEffort }),
+        }
+        const to: { provider: string; model: string; reasoningEffort?: string } = {
+          provider: String(selected.provider),
+          model: String(selected.model),
+          ...(selected.reasoningEffort === undefined || String(selected.reasoningEffort) === ''
+            ? {}
+            : { reasoningEffort: String(selected.reasoningEffort) }),
+        }
+        node.provider = to.provider
+        node.model = to.model
+        if (to.reasoningEffort === undefined) delete node.reasoningEffort
+        else node.reasoningEffort = to.reasoningEffort
+        node.routeHistory = [
+          ...(Array.isArray(node.routeHistory) ? node.routeHistory : []),
+          {
+            ts: Date.now(),
+            ...(Object.keys(from).length === 0 ? {} : { from }),
+            to,
+            ...(reason === '' ? {} : { reason }),
+            ...(ruleTag === '' ? {} : { ruleTag }),
+          } satisfies RouteChange,
+        ].slice(-50)
+        fresh.updatedAt = Date.now()
+        await writeMeeting(stateRoot, fresh)
+        return { node, historyCount: node.routeHistory.length }
+      })
+      return {
+        node_name: applied.node.key,
+        provider: applied.node.provider ?? '',
+        model: applied.node.model ?? '',
+        reasoning_effort: applied.node.reasoningEffort ?? '',
+        effective_from: 'next step',
+        route_history_count: applied.historyCount,
+      }
     },
   }))
 

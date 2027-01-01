@@ -300,6 +300,17 @@ export interface WirePromptFragment {
   hasUserCopy?: boolean
 }
 
+/** M5：一条给主持人的任务分配路由偏好规则（与 host `RoutingPreference` 同形）。 */
+export interface WireRoutingPreference {
+  id: string
+  tag: string
+  description: string
+  provider: string
+  model: string
+  reasoningEffort?: string
+  enabled?: boolean
+}
+
 export interface WirePlanSkill {
   name: string
   description?: string
@@ -471,6 +482,8 @@ export interface RoundTablePrefs {
   toolDefaults?: string[]
   /** M4：提示词片段/回答格式/红队风格默认选择。 */
   promptDefaults?: WirePromptDefaults
+  /** M5：给主持人的任务分配路由偏好（默认空列表）。 */
+  routingPreferences?: WireRoutingPreference[]
   /** B3：用户自建角色预设（全局；不预置内置角色）。 */
   rolePresets: WireRolePreset[]
   /** B3+：用户自建阵容预设（全局；不预置内置阵容）。 */
