@@ -5,12 +5,14 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
-<img src="https://img.shields.io/badge/version-v1.0.0--rc.20-blue" alt="v1.0.0-rc.20">
+<img src="https://img.shields.io/badge/version-v1.0.0--rc.21-blue" alt="v1.0.0-rc.21">
   <img src="https://img.shields.io/badge/host-0.4.0--rc.2-202724" alt="Harness 0.4.0-rc.2">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
 
 **English** | [中文](README.zh.md)
+
+> **Maintaining or continuing this project?** Start with [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) and [AGENTS.md](AGENTS.md). Release notes: [release-notes/v1.0.0-rc.21.md](release-notes/v1.0.0-rc.21.md).
 
 <!-- Hero image placeholder: put a screenshot of the "RoundTable" tab into docs/screenshot.png and enable the line below -->
 <!-- <p align="center"><img src="docs/screenshot.png" alt="RoundTable topology" width="720"></p> -->
@@ -18,6 +20,20 @@
 ## In one sentence
 
 > You only bring the topic. DeepSeek becomes the captain: it brings up a ring of expert nodes on the topology canvas, organizes collaboration with directed edges, merges everything through an aggregation gateway, and hands the decision back to you when there is a real disagreement.
+
+## What's new in v1.0.0-rc.21
+
+rc.21 is a large feature release on the same **DeepSeek Harness 0.4.0-rc.2** baseline:
+
+- **Three-column setup card (M1)**: a rich card (left editable base/advanced settings, middle roster & materials read-only, right goal read-only) appears as a global overlay and is also available from the sidebar `Meeting settings` entry. `roundtable_create` accepts `plan_id` (confirmed values win); headless clients still fall back to the host Markdown `userQuestions` card. **The review window no longer opens automatically** — click the review badge/button.
+- **Tool library (M2, no MCP)**: per-tool folder under `<DSH_HOME>/roundtable/tools/<id>/` (manifest + adapter script, any language, JSON stdin/stdout subprocess). Settings has create/edit/delete/verify plus a copyable integration prompt; see [docs/TOOL-ADAPTER-SPEC.md](docs/TOOL-ADAPTER-SPEC.md). Tool calls go through a guard, approval (first use / write+destructive each time, 60s timeout = deny) and `tool-calls.jsonl` audit.
+- **Direction decision gate (M3)**: on by default; when off, direction-type `roundtable_request_decision(scope="direction")` calls are hard-rejected while mandatory `scope="review"` approvals still pass. Boundaries: work path, budget/goal, roster/topology, KB scope, conclusion.
+- **Prompt & answer-format customization + red-team style (M4)**: official read-only fragments plus auto-created user copies under `<DSH_HOME>/roundtable/prompts/user/`; selectable persona/charter/answer-format fragments (standard/concise/evidence/custom) with a composed preview and per-expert overrides; frozen into the meeting at creation. Red team stays objective by default with an optional emotional style; no blue team, no expert four-way classification.
+- **Routing preferences (M5)**: settings rules (tag / when-to-use / provider+model / optional reasoning effort) are injected into the captain prompt only when the meeting enables routing; `roundtable_route_expert` switches a live expert's route explicitly via the host `selectModel` and records `routeHistory` (failure leaves the old route unchanged).
+- **KB read limit & trusted folders (M6)**: `roundtable_kb_read` mediates line-based reads. Small files (< 1 MiB) and trusted folders are unlimited; other files are counted per meeting+file (default 5, shared by captain and experts, persisted in `kb-reads.json`) and over-limit reads ask the user (allow once / exempt this file / deny; 60s timeout or offline = deny). The limit is intentionally soft: host `read/grep/glob/pwsh` are not hard-blocked.
+- **KB index reminder (M6)**: when a KB has no `AI-INDEX.md` / `INDEX.md` / `index.json`, the setup card and KB panel remind you non-blockingly; copy the template ([docs/KB-INDEX-TEMPLATE.md](docs/KB-INDEX-TEMPLATE.md)) or generate an `AI-INDEX.md` draft (plugin scan only, no LLM, zero tokens; writes only that file after confirmation).
+
+Not included in this release: topology-canvas work-route enhancements (deferred), MCP tool access, blue team / four-way expert categories. Existing role presets and squads are unchanged.
 
 ## Features
 
@@ -43,7 +59,7 @@
 ### Adversarial review (Crossfire)
 | Capability | Description |
 | --- | --- |
-| **Full review flow** | Settled plan → `roundtable_start_review` records "question + plan" (first pass = reviewPass 1) → red-team experts are spawned (find flaws only, offer no replacement) → `roundtable_collect_review` collects viewpoints → the Web review modal opens automatically. |
+| **Full review flow** | Settled plan → `roundtable_start_review` records "question + plan" (first pass = reviewPass 1) → red-team experts are spawned (find flaws only, offer no replacement) → `roundtable_collect_review` collects viewpoints → the review record becomes ready; **the review window opens only when you click the review badge/button** (no auto-popup since rc.21). |
 | **Per-viewpoint tri-state adjudication** | Each viewpoint is its own card and can be "endorse / reject / clear" independently (tri-state, endorse can be cleared); **rejecting requires a reason** (C2: submitting without one fails, and the reason is recorded as a user-action so the captain can respond item by item). Only "endorse" counts toward the endorsed total; endorsed defects go into the next revision. |
 | **Graded evidence per viewpoint** | Splitting assigns evidence by type (C1): code/bug defects carry **reproduction steps** (`repro`), design defects carry an **argument chain** (`argument`, no fabricated repro required); the viewpoint card renders an evidence badge per type. |
 | **Closed-loop re-review (up to 3 passes)** | After the user adjudicates and the captain revises, `roundtable_finish_review` closes the pass (writes `done` plus a revision note); starting again opens the next pass (reviewPass+1) that only checks whether the previously endorsed defects were fixed. `maxReviewPass=3` (first pass + at most 2 re-reviews); going beyond requires explicit user approval (C3, so no infinite loop). |
@@ -58,7 +74,7 @@
 | **Answer limits** | Per-round expert output cap (model `max_tokens`) plus a maximum number of opinions per round; expert prompts also embed brevity rules (answer only what is relevant / no hypotheticals / no unrelated examples / no rhetoric). |
 | **Anonymous feedback loop** | After a meeting ends, a one-key usefulness question plus an optional "what was the worst friction" note (E1); aggregated anonymously into a workspace-level `feedback.jsonl` (E3: only mode/model/rounds/tokens/timestamp plus what the user typed; never the conversation). View / clear / turn off in Settings (E4). |
 | **Knowledge-base digest cache** | Each KB file the captain reads is recorded as a digest keyed by `path + size + mtimeMs` (`kb-digest.json`); `roundtable_status` marks `[HIT]` / `[STALE]`, so a hit is not read again — eliminating the double cost of "captain reads it, then every expert reads it". The cache itself costs no tokens and evicts the oldest entry beyond 50. |
-| **Persistence** | Meeting state is written under `<workspace>/.roundtable/<meetingId>/` (meeting.json + transcript.jsonl + review.json + user-actions.jsonl + kb-digest.json), so the topology and history survive a restart; `roundtable_export_meeting` writes an additional export.md. |
+| **Persistence** | Meeting state is written under `<workspace>/.roundtable/<meetingId>/` (meeting.json + transcript.jsonl + review.json + user-actions.jsonl + kb-digest.json + kb-reads.json + tool-calls.jsonl), so the topology and history survive a restart; `roundtable_export_meeting` writes an additional export (brief/full). |
 
 ### Meeting settings confirmation and Skill integration (v0.2.31)
 | Capability | Description |
@@ -131,7 +147,7 @@
 > [!NOTE]
 > Requires [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (**0.4.0-rc.2+**) to be installed.
 >
-> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.20`, host baseline `0.4.0-rc.2`.
+> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.21`, host baseline `0.4.0-rc.2`.
 > The last **breaking** host changes:
 > - `0.2.0-rc.2`: `settings` was refactored into `SettingsForms` (plugins can no longer register their own config namespace → preferences became self-managed; `MessageSourceMap` dropped the catch-all `plugin` kind → this plugin declares its own `roundtable` kind).
 > - `0.2.1`: the subagent contract `startContinuable` became `startActivation` (persona folded into the first prompt).
@@ -150,7 +166,7 @@ After installing, **restart DSH** (close the window → start again) → refresh
 > `y9931666`, while the `@huanlin` scope belongs to **another user** (who also publishes DSH plugins).
 > Any install command for `@huanlin/dsh-plugin-roundtable` in historical release notes is unusable.
 >
-> **This release is a prerelease (`1.0.0-rc.12`), so install it with `@next`.** npm does not move the `latest`
+> **This release is a prerelease (`1.0.0-rc.21`), so install it with `@next`.** npm does not move the `latest`
 > tag for versions with a prerelease suffix, so `dsh plugin add @y9931666/dsh-plugin-roundtable` may fetch an old
 > version or fail with "not found"; `@next` is the stable entry point for this plugin's prereleases. Only after a
 > stable release can `@next` be omitted.
@@ -196,7 +212,7 @@ Or start a red-team review:
 - **Only the left meeting list collapses**: the global panel has two columns — the left rail holds the collapse button plus the RoundTable title block above the meeting list; the main area has a **single title row** carrying the meeting name, mode/status badges and round count together with the workspace filter, refresh and delete-meeting buttons on the right (the name ellipsizes first; the buttons never wrap); the topology canvas and the always-present info rail sit below. Spacing follows one 16px scale. The toggle uses DSH's split-panel sidebar glyph and exposes `aria-expanded` / `aria-controls` and a visible focus ring. When collapsed the **whole left rail is not rendered (no narrow strip or divider)**; a **RoundTable logo leads the title row as the reopen button** (`aria-controls="roundtable-meeting-list"`). This is per-page layout state only (no settings write, no data/selection change). **The right info rail is where users read most material and stays permanent — no collapse toggle** (individual panels can still be hidden from Settings). The right **Experts** card lists name + status only; full roles live in the expandable **Roles** card to avoid duplicate truncated text, and meeting names in the left list can use two lines.
 - **Chat**: just trigger it in natural language (e.g. "start a round-table meeting about X", "have a few experts debate Y", "use RoundTable to decide Z"). **This plugin does not provide a `/roundtable` slash command** — the V1 spec listed it, but it was never implemented, this version explicitly does not do it, and it is no longer promised.
 - **"RoundTable" tab**: switch at the top of the session view for a live topology, budget progress, and the gateway digest; drag edges, right-click to change direction.
-- **Settings page**: Settings → RoundTable to configure the default collaboration mode, default budget, expert answer limits, skill delivery, right-panel visibility, and **your own role presets**.
+- **Settings page**: Settings → RoundTable to configure the default collaboration mode/budget, expert answer limits, skill delivery, right-panel visibility, your role/roster presets, the **tool library**, **prompts & answer formats**, **task routing preferences (for the captain)** and red-team style. The **Meeting settings** sidebar entry reopens the three-column setup card (or the most recent confirmed settings read-only).
 
 ## Collaboration modes
 
@@ -235,29 +251,39 @@ Runtime preferences (default mode and budget, expert answer limits) are edited u
 | **Max opinions per expert per round** | 0 (unlimited) | Expert prompt constraint |
 | **Feedback switch** | On | Whether to ask the one-key usefulness question after a meeting (off = never ask again) |
 | **Skill delivery** | Captain relay `relay` | Skills read and forwarded by the captain / experts load them with the `skill` tool themselves (`direct`) |
+| **Setup card / advanced defaults** | M1–M6 defaults | Three-column card per meeting; advanced toggles default to: tool library off, KB limit off, direction gate on, prompt overrides off, routing preferences off, KB reminder on; "Save as default" only writes meeting-independent defaults (not name/goal/KB path/skills/roster) |
+| **Tool library** | Off, empty set | Adapter tools under `<DSH_HOME>/roundtable/tools/`; `toolDefaults` marks tools pre-selected for new meetings; per-expert override available in the setup card |
+| **Prompt defaults** | Standard format, official fragments | `promptDefaults` (answer format, fragments, charter fragments, red-team style, per-expert overrides); frozen into `Meeting.promptSnapshot` at creation |
+| **Routing preferences** | Off, empty list | `routingPreferences` rules (tag, description, provider/model, optional reasoning effort, enabled); injected into the captain prompt only when the meeting's routing switch is on |
+| **KB read limit / trusted folders** | Off; small file < 1 MiB; 5 reads/file; no trusted folders | `kbGuard` per meeting; count file `<meetingDir>/kb-reads.json`; over-limit approval via `userQuestions`; soft limit via `roundtable_kb_read` only |
+| **KB organization reminder** | On | `kbReminder`; detect missing `AI-INDEX.md` / `INDEX.md` / `index.json`; template + generated `AI-INDEX.md` draft |
 
 ## Tool reference (model-visible protocol)
 
 | Tool | Purpose |
 | --- | --- |
-| `roundtable_plan_meeting` | **First step of a meeting**: emits the draft settings card (two Markdown tables: meeting settings + experts, with an optional expert prompt), blocking until the user confirms; returns `approved` (confirm and start) / `revise` (with the user's feedback and `changes`, then re-shows the card). **It does not create a meeting.** |
-| `roundtable_create` | Creates the meeting; the caller becomes the captain (since v0.2.31 it accepts `kb_path` / `skills` / `skill_delivery` and creates with the values confirmed on the card) |
+| `roundtable_plan_meeting` | **First step of a meeting**: creates a pending draft and shows the Web three-column settings card (left editable, middle roster/materials read-only, right goal read-only), blocking until confirmed; falls back to the host Markdown `userQuestions` card when no Web client is alive. Returns `approved` + `plan_id` / `revise` (with user feedback and `changes`) / `cancelled` / `unavailable`. **It does not create a meeting.** |
+| `roundtable_create` | Creates the meeting; the caller becomes the captain. Accepts `plan_id` (confirmed values win and are consumed once) or explicit values (`name`/`goal`/`mode`/`max_rounds`/`max_tokens`/`kb_path`/`skills`/`skill_delivery`/`advanced`); freezes `advanced` and `promptSnapshot` |
 | `roundtable_add_node` / `remove_node` | Add/remove expert nodes (resumable subagent + charter persona); `add_node` optionally takes `reasoning_effort` (values defined by the model's capabilities; omitted = inherit the captain) and `prompt` (expert addendum: narrows expertise only, never the charter red lines) |
 | `roundtable_connect` / `disconnect` | Create/remove edges (one-way / bidirectional) |
 | `roundtable_speak` | Writes an utterance into the meeting record (optionally addressed; unaddressed goes to the gateway) |
 | `roundtable_send_message` | Direct message. Captain↔expert and expert→aggregator are system channels. In **egalitarian** mode an expert can message another expert **only if a matching edge exists** (forward = from→to only; bidirectional = both ways). Orchestrated/redteam keep expert-to-expert traffic off. |
 | `roundtable_summarize` | Pulls the structured aggregation-gateway digest |
-| `roundtable_request_decision` | Pauses the meeting and requests a human decision |
+| `roundtable_request_decision` | Pauses the meeting and requests a human decision. Optional `scope`: `direction` (default, blocked when the meeting's direction gate is off) / `review` (mandatory human approval, never blocked by that gate); optional `claim_ids` settles claims on the user's answer |
+| `roundtable_tool_save` | Saves/updates an adapter tool (manifest + optional script/README) in the tool library as a draft for review in Settings (does not run it) |
+| `roundtable_tool_call` | Calls a selected adapter tool in the current meeting (`name`, `arguments`); guard + in-tool check, approval for first use / write+destructive, audit in `tool-calls.jsonl` |
+| `roundtable_route_expert` | Captain-only explicit model switch for an existing node (`name`=node key, `provider`, `model`, optional `reasoning_effort`/`reason`/`rule_tag`); uses host `selectModel`, updates node + `routeHistory`; new route effective from the expert's next step; failures keep the old route |
 | `roundtable_status` | Full meeting view (node activity, edges, budget, pending decisions, pending user actions, **KB cache hit/stale**) |
 | `roundtable_actions_clear` | Clears the user's pending action record (after the captain executed UI changes); returns `{cleared, malformed}` where `malformed > 0` means some action was lost to a bad line and must be reported |
 | `roundtable_set_budget` | Adjust the budget / unmute |
 | `roundtable_proxy_think` | Proxy thinking: the director prefaces a black-box model with reasoning and translates parameters |
 | `roundtable_start_review` | Starts an adversarial review: records the user's question and the captain's plan (first pass reviewPass=1; calling again after a `done` pass starts a new re-review, capped at maxReviewPass=3, beyond which `user_approved_extra_pass=true` is required) |
-| `roundtable_collect_review` | Collects red-team utterances into viewpoints (LLM split with evidence grading, local fallback) and opens the review modal |
+| `roundtable_collect_review` | Collects red-team utterances into viewpoints (LLM split with evidence grading, local fallback); the review record becomes ready and you open the review window by clicking the badge/button |
 | `roundtable_finish_review` | Closes the current review pass (→ done) with a revision note; the closed-loop re-review continues from here |
 | `roundtable_export_review` | Exports the full review record (passes / viewpoints / adjudications / reject reasons / revision notes) as a Markdown deliverable |
 | `roundtable_export_meeting` | `format="brief"` (default) renders the one-page **decision brief** (adopted decisions with decider/reason, open/rejected/parked claims, human decisions, dissent, next actions, reading caveats) to `<meetingDir>/export-brief.md`. `format="full"` keeps the complete archive at `export.md` (metadata, decisions, every utterance, review, user adjustments). `save: false` returns text only. |
 | `roundtable_kb_digest` | Records a digest of a knowledge-base file (the plugin `stat`s `size`/`mtime` itself as the invalidation key); the next `roundtable_status` shows `[HIT]` so it can be reused instead of re-read |
+| `roundtable_kb_read` | Mediated KB read (captain and experts): relative path (+ optional 1-based `offset`/`limit`, default 200 lines, max 500), path-escape rejection by real path, small-file/trusted-folder shortcut, shared per-meeting+file count persisted in `kb-reads.json`, over-limit user approval (allow once / exempt this file for the meeting / deny; 60s timeout/offline deny), returns content + decision/counted/limit/used/remaining metadata |
 | `roundtable_close` | Ends the meeting (the record is kept) |
 
 ## Boundaries and caveats
@@ -265,7 +291,10 @@ Runtime preferences (default mode and budget, expert answer limits) are edited u
 - **One captain can run one active meeting at a time**: call `roundtable_close` before starting a new one.
 - **Experts are turn-based subagents**: wake with a message → work one full round → idle. "Debate" is message-driven asynchronous turn-taking, not real-time concurrency.
 - **A subagent's final reply cannot be read directly by the program**: experts must write their output via `roundtable_speak` into the meeting record, and the gateway and captain read from the record. This is a protocol constraint, not a bug.
-- **The settings card has no rich form**: native `userQuestions` only offers "a list of options + one free-text box", so "change anything" is implemented via **free text + rebuild-and-re-confirm** (write the change → the captain re-emits the draft) rather than a form; point-and-click editors are a later version.
+- **Settings card**: the Web UI shows a three-column setup card (left base/advanced parameters editable; middle roster/materials and right goal read-only; "Needs changes" sends free-text to the captain to rebuild the draft; "Save as default" only writes meeting-independent defaults). It is a global `shell.overlay` and can be reopened from the sidebar **Meeting settings** panel; without a Web client the host `userQuestions` Markdown card is used.
+- **MCP is not supported in rc.21**: the tool library only runs custom/adapted tools (folder manifest + subprocess JSON protocol), not MCP servers.
+- **The KB read limit is a soft limit**: it only governs `roundtable_kb_read`; host `read/grep/glob/pwsh` are not hard-blocked (prompt guidance asks the captain/experts to use the mediated reader). Small files/trusted folders/threshold apply only to full reads through that tool; tool-adapter calls are not limited by it.
+- **Topology-canvas work-route enhancements are deferred** to a later release (this version only includes the review-window no-auto-popup fix). Prompt/answer-format customization is limited to persona/red-team/answer-format fragments and a small optional charter add-on; host usage/tool descriptions/safety baseline are not user-editable. No blue team/debate redesign and no four-way expert classification.
 - **Skills are discovered natively by DSH**: the plugin never imports anything; it reads the `ctx.skills` list and body. Importing = dropping a skill file into the official directory. If the host has no skill service, the card's list is empty and `direct` mode degrades to "do not call the `skill` tool", while the plugin keeps working.
 - **The meeting's selected skills are frozen at creation**: you cannot change them mid-meeting; when new material is needed, use the `relay` path so the captain forwards it.
 - **Human decisions depend on the `userQuestions` service** (included in the standard Web profile); without it the decision feature is unavailable and the settings card returns `decision="unavailable"` so the captain can confirm in text instead.
@@ -367,8 +396,10 @@ Uninstalling the plugin **does not** delete your meeting records and preferences
 
 | Location | Content | Notes |
 |---|---|---|
-| `<workspace>/.roundtable/<meeting id>/` | `meeting.json`, `transcript.jsonl` (**full conversation content**), `review.json`, `user-actions.jsonl`, `export.md` | One copy per workspace used; already `.gitignore`d, but **contains sensitive content** — delete by hand when no longer needed |
-| `<DSH_HOME>/roundtable/preferences.json` | Default mode, budget defaults, UI entry switches, role/roster presets | Global preferences; removable after uninstall |
+| `<workspace>/.roundtable/<meeting id>/` | `meeting.json`, `transcript.jsonl` (**full conversation content**), `review.json`, `user-actions.jsonl`, `kb-reads.json`, `tool-calls.jsonl`, `export*.md` | One copy per workspace used; already `.gitignore`d, but **contains sensitive content** — delete by hand when no longer needed |
+| `<DSH_HOME>/roundtable/preferences.json` | Default mode/budget, UI entry switches, role/roster presets, tool/prompt/routing defaults, meeting defaults | Global preferences; removable after uninstall |
+| `<DSH_HOME>/roundtable/tools/` | Custom/adapted tool folders (`manifest.json` + adapter script + README) | User tool library; removable after uninstall |
+| `<DSH_HOME>/roundtable/prompts/user/` | User prompt fragments/copies (`manifest.json` + `*.md`) | User prompt customizations; official fragments stay inside the plugin package |
 | `<workspace>/feedback.jsonl` | Anonymous feedback (rating and optional note) | Workspace-level; removable after uninstall |
 
 The plugin's web routes (`/plugins/dsh-plugin-roundtable/state` and `/rpc`) are registered through `ctx.effect` and

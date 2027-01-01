@@ -1,9 +1,9 @@
 # 圆桌会议插件 · 特殊指向文档（给下一轮 AI）
 
 > **最后更新**：2027-01-01
-> **适用**：当前工作副本 `1.0.0-rc.20`（宿主 `DeepSeek Harness 0.4.0-rc.2`），以及正在进行的 `1.0.0-rc.21` 升级。
-> **用法**：**先读本文件，再读本次升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
-> **进度**：rc.21 的 **M1、M2、M3、M4、M5、M6 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格；M5：`routingPreferences` 偏好/设置页规则 UI、单场开关门控的主持人动态提示段、`roundtable_route_expert`（宿主 `selectModel`、`routeHistory`、失败不改旧路由）；M6：`roundtable_kb_read` 中介读取 + 阈值/信任夹/会议共享计数/审批/`kb-reads.json` 持久化，索引检测/模板/`AI-INDEX.md` 草稿 RPC，设置卡与知识库面板提醒）；M7 与版本/发布文档仍待做。
+> **适用**：当前工作副本 **`1.0.0-rc.21`**（宿主 `DeepSeek Harness 0.4.0-rc.2`）。v2 升级计划 M1–M7 已全部完成。
+> **用法**：**先读本文件；需要设计背景时再按功能查升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
+> **进度**：rc.21 的 **M1–M7 全部完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格；M5：`routingPreferences` 偏好/设置页规则 UI、单场开关门控的主持人动态提示段、`roundtable_route_expert`；M6：`roundtable_kb_read` 限额/审批/持久化 + 索引检测/模板/`AI-INDEX.md` 草稿与设置卡/知识库面板提醒；M7：SPECIAL-POINTERS/AGENTS/README/HANDOVER/发布说明、版本统一升 `rc.21`、构建/npm 包/tag）。本版发布说明见 `release-notes/v1.0.0-rc.21.md`。
 
 ---
 
@@ -11,11 +11,11 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：`1.0.0-rc.20`（M1–M6 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**356/356 测试通过**。
-- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已提交 `943bfc3`；M3 已提交 `86fcaf2`；M4 已提交 `012f885`；M5 已提交 `ed45822`；M6 已完成并包含在本轮本地提交中。
-- **正在进行的升级**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。**v2 是当前权威设计**；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
+- **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**356/356 测试通过**；本地构建、compatibility 45/45、verify-package --strict 21/21、本地 npm 包已就绪。
+- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 `656e021`；M2 `943bfc3`；M3 `86fcaf2`；M4 `012f885`；M5 `ed45822`；M6 `e1b0faf`；M7 已完成并包含在本轮本地提交中，本地 tag `v1.0.0-rc.21`（以 `git log`/`git tag` 为准）。**未 push、未 npm publish**。
+- **升级计划（已完成记录）**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。v2 是 rc.21 的权威设计记录；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
-- **HANDOVER.md 也已过时**：停在 rc.19 / 0.3.0-rc.4；只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以 `package.json`、`src/version.ts`、v2 文档为准。
+- **HANDOVER.md**：顶部已刷新到 rc.21 并指向本文件；§0.3 起是 rc.16–rc.19 历史存档，只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以本文件、`package.json`、`src/version.ts` 为准。
 - **工作目录改名已完成**：原 `...\1changyong\维护` → `...\1changyong\maintenance`；profile junction、`package.json`、`pnpm-lock.yaml` 已改指向新路径。
   - 旧中文路径 `...\1changyong\维护` 可能被后台进程反复重建为**空目录壳**（无文件），不是源码，也不要从那里读文件；真实内容只在 `maintenance` 下。
 - 用户之前明确要求：**直接改当前目录**、**只保证当前宿主 0.4.0-rc.2**、**版本升到 rc.21**、**本地可用后准备 git 和 npm 交付物，由用户自己推送/发布**。不要 push，不要 npm publish。
@@ -24,16 +24,12 @@
 
 ## 1. 最省上下文的读法
 
-### 1.1 如果你是来继续 rc.21 升级的
+### 1.1 如果你是来接手的（rc.21 已完成）
 
-1. 读本文件（你正在读）。
-2. 读 `F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md` 的：
-   - §0 范围与已确认决策 + §0.3 默认值
-   - §2 你要做的那个功能的详细设计
-   - §4 文件级改动地图
-   - §5 实施顺序、§6 测试计划、§8 实现前默认假设
-3. 根据任务定位到下面 §2 的少量文件；**先用 grep 找标识符，再读对应片段**。
-4. 只有用户明确说“开始/继续”才动代码；v2 截至本文件写入刚交付用户审阅。
+1. 读本文件（你正在读）；需要设计背景时再读 `F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`（rc.21 已完成的设计记录，按里程碑章节查即可）。
+2. 根据当前任务定位到下面 §2 的少量文件；**先用 grep 找标识符，再读对应片段**。
+3. 改代码前确认用户意图；每次改完按 §5 跑 typecheck → 测试 → 构建 → compatibility → verify-package，并同步本文件。
+4. 交付状态：版本已升 `1.0.0-rc.21`；本地 commit/tag 与 npm 包已就绪；**不要 push、不要 npm publish**，除非用户明确要求。
 
 ### 1.2 不要默认通读的东西
 
@@ -88,7 +84,7 @@
 - ✅ **M4 已实现**：官方/用户双文件夹（`prompts/official/manifest.json` + `*.md`，用户目录 `<DSH_HOME>/roundtable/prompts/user/`），首次修改自动生成用户副本、恢复初始/删除、自定义片段；`promptDefaults` 偏好与 `meetingDefaults.prompts` 同步；会议创建时冻结 `Meeting.promptSnapshot`（片段正文 + 回答格式/红队风格正文）；角色/任务、协作、证据输出等柔性规则由官方默认片段承载，硬基线不可取消；`PromptSettings` 选择器/预览、会议卡本场选择与逐专家覆盖；回答格式标准/精简/证据加强/自定义；红队默认客观、情绪化有自定义提醒且只在 redteam 生效；`roundtable/prompts.list/preview/save/restore/delete`；测试 `test/m4-prompt-assets.test.mjs`。
 - ✅ **M5 已实现**：全局偏好 `routingPreferences: Array<{ id, tag, description, provider, model, reasoningEffort?, enabled? }>`（默认空列表，缺字段丢弃 / id 去重 / `enabled` 缺省开 / 最多 50 条，读侧与非数组输入保留旧值）；`roundtable/prefs.get/set` 往返并净化该字段。设置页「任务分配偏好（给主持人）」可增删改、启停规则并从宿主 `roundtable/models.list` 选 provider/model，实时显示提示预算截断警告。主持人提示段只在本场 `advanced.routing.enabled === true` 时注入且只注入启用规则（默认关、旧会议按关、专家不可见），超 1600 字符整行截断并给出条数提示。`roundtable_route_expert`（主持人专属）调用 `ctx.subagents.selectModel(childId, selection, { kind:'ancestor', agent: captain }, signal)`，外呼发生在会议锁外；成功后更新 `node.provider/model/reasoningEffort` 并追加 `routeHistory`（含 `from`/`to`/`reason`/`ruleTag`，保留最近 50 条），失败/宿主不支持/节点缺失/未启动/非主持人时旧路由不变。测试 `test/m5-routing-preferences.test.mjs`。
 - ✅ **M6 已实现**：`roundtable_kb_read`（主持人与专家均可用）按 v2 §2.7.2 顺序判定：KB 内真实路径（防 `..`/符号链接逃逸）→ 小于阈值（默认 1 MiB）→ 信任文件夹（相对 KB，递归）→ 会议共享计数（默认每文件 5 次，`<meeting>/kb-reads.json` 持久化，并发由专用 KB 锁串行）；超额经 `userQuestions` 审批（允许这一次 / 本场该文件不再询问 / 拒绝；60 秒超时、无审批服务、离线默认拒绝，方向开关不影响）。只有成功读取才计数；限额关闭时仍可正常读取。`roundtable/prompts` 之外的 RPC 新增 `roundtable/kb.indexDraft`（登记为 `meeting-write`、`requireActive:false`，设置卡阶段会议未创建也能按草案 kbPath 预览/写入）；索引草稿只由插件扫描生成（不调用 LLM、零 token），只新增/覆盖 `AI-INDEX.md`，已有索引时按钮为「重新生成」并需二次确认。测试 `test/m6-kb-guard.test.mjs`、`test/m6-kb-index.test.mjs`。
-- ⏳ **后续里程碑**：M7 的 README/HANDOVER/发布文档、rc.21 版本号、npm 包与 git tag；M6 已完成。
+- ✅ **M7 已交付**：`README.md` / `README.zh.md` / `HANDOVER.md` 顶部指向本文件并刷新 rc.21 内容；`AGENTS.md` 已指向本文件；新增 `release-notes/v1.0.0-rc.21.md`；版本统一升 `1.0.0-rc.21`；本地构建、`npm pack`、commit 与 tag `v1.0.0-rc.21` 已准备（不 push、不 publish）。
 
 ---
 
@@ -181,6 +177,7 @@ M4 提示词自定义系统（已完成）：官方/用户双文件夹（`src/pr
 - 用户提示词（M4 已落地）：`F:\AI\.DSH\home\roundtable\prompts\user\`（`manifest.json` + 片段 `*.md`；修改官方片段时自动生成用户副本）
 - 官方提示词（只读）：源码/插件包内 `prompts/official/manifest.json` + `*.md`（M4；已加入 `package.json.files`）
 - 用户工具（M2 已落地）：`F:\AI\.DSH\home\roundtable\tools\`
+- 知识库读取计数（M6）：`<工作区>\.roundtable\<meetingId>\kb-reads.json`（会议共享计数/豁免；只统计成功的中介读取）
 - Profile：`F:\AI\.DSH\home\profiles\web`；插件 junction 在 `node_modules\@y9931666\dsh-plugin-roundtable`
 - 会议：`F:\AI\DSH\1changyong\.roundtable\<meetingId>\`（工作区级）
 - 注意：工作区里的会议是用户真实数据，**不要为了测试去改写/删除真实会议**；用测试临时目录或新建独立测试数据。
@@ -204,6 +201,7 @@ node node_modules/typescript/bin/tsc -p tsconfig.client.json --emitDeclarationOn
 
 node scripts/compatibility.mjs
 node scripts/verify-package.mjs --strict
+npm pack
 ```
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
@@ -222,21 +220,21 @@ node scripts/verify-package.mjs --strict
 5. **数据格式改动有固定动作**：类型 + `CURRENT_MEETING_SCHEMA_VERSION` + 迁移 + 测试；读失败/迁移失败不能把会议读没。
 6. **账本三铁律**：不编造（没有 `[核心产出]` 不产主张）；不替人决定（读不懂的回答留 open，`adjudged_by='user'` 只能来自真实用户回答）；主张 ≠ 针锋缺陷，不要互相代替。账本派生只在 `recordUtterance` 入口做，且包 try 不阻断发言。
 7. **提示词红线**：主持人 usage 体积受 `test/prompt-budget.test.mjs` 守；安全/格式基线不可被自定义片段取消；`expertPrompt` 不能放松红线。
-8. **评审**：v2 实现后评审窗口自动弹会被去掉；不要无意加回来。反馈条自动提示逻辑暂保持。
+8. **评审**：rc.21 已删除评审窗口自动弹（`reviewAutoShown` 等）；不要无意加回来。反馈条自动提示逻辑暂保持。
 9. **版本同步**：`package.json.version` 与 `src/version.ts::PLUGIN_VERSION` 必须一致；发布需要 `release-notes/v<version>.md`；版本基线相关文件同步（见 `scripts/compatibility.mjs` / `test/version.test.mjs`）。不要手改 `lib/` 代替源码重建。
 10. **不要 push / npm publish**；不要碰用户真实会话/会议数据；只读/写自己测试用的东西。
 
 ---
 
-## 7. 当前升级任务（rc.21）——开始前必须知道
+## 7. rc.21 交付状态（已完成）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1、M2、M3、M4、M5、M6 已完成；M6 已本地验证（双端 typecheck、356 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M7 文档与发布开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
+> **进度更新（2027-01-01）**：M1–M7 全部完成；最终验证：双端 typecheck、**356/356** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 21/21。版本 `1.0.0-rc.21`，本地 commit `feat: rc.21 M7 docs and release` 与 tag `v1.0.0-rc.21` 已准备；**未 push、未 npm publish**。
 
 - **权威计划**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。
 - **不做**：提升 4 拓扑增强（下周单独做）、提升 10 界面细化（后续）、MCP、蓝队、专家四分类。
 - **实现顺序**（v2 §5）：M1 三栏卡基础 → M2 工具库 → M3 方向开关 → M4 提示词+红队 → M5 路由 → M6 KB 限额+提醒 → M7 文档/发布。
-- **版本/交付**：`1.0.0-rc.21`；先 `git init` 提交 rc.20 基线，再提交改动；本地构建 + `npm pack`；不推送、不发布，交付时给用户 git/npm 命令。用户之前明确：“做完之后你发我代码，我自己推送。”
+- **版本/交付**：已升 `1.0.0-rc.21`；本地提交链 rc.20 基线 → M1…M6 → M7，tag `v1.0.0-rc.21`；本地 `npm pack` 已生成 tarball（`*.tgz` 被 `.gitignore` 忽略，不提交）。**不推送、不发布**；用户自行执行 push/tag push/npm publish（预发布用 `--tag next`）。用户之前明确：“做完之后你发我代码，我自己推送。”
 - **用户已拍板、不要重复问**：
   - 直接改当前目录；只保证当前宿主 0.4.0-rc.2；本地可用 + 准备 git/npm 材料。
   - 三栏卡：左栏基础参数可改 + 高级开关；中栏只读；右栏目标只读；单场默认 + “保存为默认”。
@@ -255,4 +253,4 @@ node scripts/verify-package.mjs --strict
 
 ## 8. 一句话上手
 
-> 用户说继续升级 → 读 v2 → 从 §5 第一个未完成里程碑开始 → 只读相关文件 → 每次改完跑 typecheck/测试 → 不 push、不 publish → 交付时更新 `docs/SPECIAL-POINTERS.md` 与 `AGENTS.md`。
+> rc.21 已完成。接手新任务 → 先读本文件 → 按功能 grep 少量文件 → 每次改完跑 typecheck/测试/构建/门禁 → 同步 `docs/SPECIAL-POINTERS.md` 与 `AGENTS.md` → 不 push、不 publish（除非用户明确要求）。

@@ -1,5 +1,7 @@
 [English](README.md) | **中文**
 
+> **维护 / 继续开发先看：** [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) 与 [AGENTS.md](AGENTS.md)。本版发布说明：[release-notes/v1.0.0-rc.21.md](release-notes/v1.0.0-rc.21.md)。
+
 <p align="center">
   <h1 align="center">dsh-plugin-roundtable 圆桌会议</h1>
   <p align="center">把一个 DeepSeek Harness 会话，变成一场可视化、可辩论、可拍板的圆桌会议。</p>
@@ -7,7 +9,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness 插件">
-<img src="https://img.shields.io/badge/version-v1.0.0--rc.20-blue" alt="v1.0.0-rc.20">
+<img src="https://img.shields.io/badge/version-v1.0.0--rc.21-blue" alt="v1.0.0-rc.21">
   <img src="https://img.shields.io/badge/host-0.4.0--rc.2-202724" alt="Harness 0.4.0-rc.2">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -18,6 +20,20 @@
 ## 一句话
 
 > 你只负责抛出议题。DeepSeek 成为主持人，在拓扑图上拉起一圈专家节点，用带箭头的连线组织协作，经过汇聚网关汇总，遇到分歧时把决策权交还给你。
+
+## v1.0.0-rc.21 新特性
+
+rc.21 在同一 **DeepSeek Harness 0.4.0-rc.2** 基线上完成一次大版本功能升级（v2 计划 M1–M7）：
+
+- **三栏设置卡（M1）**：全局浮层 + 侧边栏「会议设置」入口；左栏可编辑基础/高级参数，中栏阵容与资料只读，右栏目标只读。`roundtable_create` 支持 `plan_id`（确认值优先、一次性消费）；无 Web 客户端时仍回退宿主 Markdown 设置卡。**评审窗口不再自动弹出**——点击评审徽标/按钮才打开。
+- **工具库（M2，不接 MCP）**：`<DSH_HOME>/roundtable/tools/<id>/` 下每个工具一个文件夹（`manifest.json` + 适配器脚本，语言不限，子进程 JSON stdin/stdout）；设置页可增删改/验证/复制对接提示词（见 [docs/TOOL-ADAPTER-SPEC.md](docs/TOOL-ADAPTER-SPEC.md)）；`ctx.tools.guard` + 首次/高风险审批（60 秒超时视为拒绝）+ `tool-calls.jsonl` 审计。
+- **方向决策开关（M3）**：默认开；关闭时硬拦截方向类 `roundtable_request_decision(scope="direction")`，强制人工审批的 `scope="review"` 仍放行。边界：工作路径、预算/目标、增删专家/拓扑、知识库范围、会议结论。
+- **专家提示词/回答格式 + 红队风格（M4）**：官方只读片段 + `<DSH_HOME>/roundtable/prompts/user/` 用户副本（首次修改自动生成）；可选 persona/总纲片段、回答格式（标准/精简/证据加强/自定义）与逐专家覆盖，带合成预览，创建会议时冻结进 `Meeting.promptSnapshot`。红队默认客观、可选情绪化；不做蓝队、不做专家四分类，保留角色/阵容预设。
+- **任务分配路由偏好（M5）**：设置页规则（属性标签 / 何时启用 / provider+model / 可选推理强度）；仅当本场开启「路由偏好」时注入主持人提示。`roundtable_route_expert` 通过宿主 `selectModel` 显式切换某专家模型并写 `routeHistory`（失败不改旧路由，新路由从下一步生效）。
+- **知识库读取限额与信任文件夹（M6）**：`roundtable_kb_read` 中介按行读取；小文件（默认 1 MiB 以下）与信任文件夹不限，其余按会议+文件计数（默认 5 次、主持人与专家共享、`kb-reads.json` 持久化），超额弹审批（允许这一次 / 本场该文件不再询问 / 拒绝；60 秒超时或离线默认拒绝）。**软约束**：不对宿主 `read/grep/glob/pwsh` 硬拦截。
+- **知识库整理提醒（M6）**：知识库没有 `AI-INDEX.md` / `INDEX.md` / `index.json` 时，三栏卡中栏与知识库面板/弹窗非阻断提醒；可复制整理模板（[docs/KB-INDEX-TEMPLATE.md](docs/KB-INDEX-TEMPLATE.md)）或生成 `AI-INDEX.md` 草稿（插件扫描相对路径/大小/行数/首个标题，不调用 LLM，零 token；确认后只写该文件；已有索引时「重新生成」需二次确认）。
+
+本版不做：拓扑图工作路线增强（暂缓）、MCP 工具接入、蓝队/专家四分类；更细界面优化留待后续。
 
 ## 特性
 
@@ -59,7 +75,7 @@
 ### 针锋相对评审
 | 能力 | 说明 |
 | --- | --- |
-| **评审全流程** | 定稿方案 → `roundtable_start_review` 记录"问题 + 方案"（首轮 reviewPass=1）→ 拉红队专家（只挑毛病、不给替代方案）→ `roundtable_collect_review` 收集观点 → Web 评审弹窗自动打开。 |
+| **评审全流程** | 定稿方案 → `roundtable_start_review` 记录"问题 + 方案"（首轮 reviewPass=1）→ 拉红队专家（只挑毛病、不给替代方案）→ `roundtable_collect_review` 收集观点 → 评审记录就绪；**评审窗口只在点击评审徽标/按钮时打开**（rc.21 起不再自动弹）。 |
 | **逐条三态表态** | 每个观点独立一张卡片，可单独「支持 / 驳回 / 取消」（三态互切，支持可取消）；**驳回必填理由**（C2，无理由拒绝提交，理由计入 user-action 供主持人修订对照）；已认定数只计「支持」，缺陷进入下一轮方案修改。 |
 | **观点证据分级** | 拆分时按观点给出证据（C1）：代码/bug 类附**可复现步骤**（`repro`），设计类缺陷附**论证链**（`argument`，不强制伪复现）；观点卡按类型展示证据徽标。 |
 | **闭环复审（最多 3 轮）** | 用户表态 + 主持人修订后，`roundtable_finish_review` 结束本轮（落 `done` 并附修订说明）；再开下一轮复审（reviewPass+1，只核对旧缺陷是否修复）。`maxReviewPass=3`（首轮 + 最多复审 2 次），超上限继续须用户显式批准（C3，杜绝无限循环）。 |
@@ -74,7 +90,7 @@
 | **回答限制** | 专家每轮输出上限（模型 `max_tokens`）+ 每轮最多意见数；专家 prompt 内置简洁约束（只答相关 / 不用假设 / 不举无关例子 / 无修辞）。 |
 | **匿名反馈回路** | 会议结束后 1 键有用度询问 + 可选一句"最卡的点"（E1）；匿名聚合到工作区级 `feedback.jsonl`（E3，只记模式/模型/轮数/Token/时间戳 + 用户主动填写内容，绝不记对话），设置页可查看/一键清空/关闭（E4）。 |
 | **知识库摘要缓存** | 主持人读过的 KB 文件按 `path + size + mtimeMs` 记下要点摘要（`kb-digest.json`）；`roundtable_status` 直接标 `[HIT]` / `[STALE]`，命中的不必重读——省掉"主持人读一遍 + 专家读一遍"的双倍 token。缓存本身不耗模型 token，超 50 条按最旧淘汰。 |
-| **持久化** | 会议状态落盘于 `<workspace>/.roundtable/<meetingId>/`（meeting.json + transcript.jsonl + review.json + user-actions.jsonl + kb-digest.json），重启后可恢复拓扑与历史；`roundtable_export_meeting` 另写一份 export.md。 |
+| **持久化** | 会议状态落盘于 `<workspace>/.roundtable/<meetingId>/`（meeting.json + transcript.jsonl + review.json + user-actions.jsonl + kb-digest.json + kb-reads.json + tool-calls.jsonl），重启后可恢复拓扑与历史；`roundtable_export_meeting` 另写一份导出（brief/full）。 |
 
 ### 会议设置确认与 Skill 接入（v0.2.31）
 | 能力 | 说明 |
@@ -149,7 +165,7 @@
 > [!NOTE]
 > 需要已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（**0.4.0-rc.2+**）。
 >
-> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.20`、宿主基线 `0.4.0-rc.2`。
+> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.21`、宿主基线 `0.4.0-rc.2`。
 > 上一个**破坏兼容**的宿主变更：
 > - `0.2.0-rc.2`：`settings` 重构为 `SettingsForms`，插件不再能注册自己的配置命名空间 → 偏好改为自管；`MessageSourceMap` 移除 catch-all 的 `plugin` kind → 本插件自声明 `roundtable` kind。
 > - `0.2.1`：子代理契约从 `startContinuable` 换成 `startActivation`。
@@ -168,7 +184,7 @@ dsh plugin --profile web add @y9931666/dsh-plugin-roundtable@next
 > `y9931666`，而 `@huanlin` 这个 scope 属于**另一个用户**（他也在发 DSH 插件）。
 > 历史 release-notes 里 `@huanlin/dsh-plugin-roundtable` 的安装命令一律不可用。
 >
-> **这一版是预发布（`1.0.0-rc.17`），所以装的时候要带 `@next`。** npm 对带预发布后缀的
+> **这一版是预发布（`1.0.0-rc.21`），所以装的时候要带 `@next`。** npm 对带预发布后缀的
 > 版本不会更新 `latest` 标签，`dsh plugin add @y9931666/dsh-plugin-roundtable` 可能拿到旧版
 > 或报找不到；`@next` 就是本插件预发布版的固定入口。稳定版发布后才可以省掉 `@next`。
 
@@ -212,7 +228,7 @@ git pull && pnpm build
 
 - **聊天**：自然语言直接触发即可（例：「开个圆桌会议讨论 X」「让几个专家辩论 Y」「用 RoundTable 决定 Z」）。**本插件不提供 `/roundtable` 斜杠命令**——V1 规格书里列过这个入口，但从未实现，本版明确不做，也不再承诺。
 - **「圆桌会议」Tab**：会话视图顶部切换，实时拓扑图 + 预算进度 + 网关摘要；拖拽连线、右键改通道方向。
-- **设置页**：设置 → 圆桌会议，配置默认协作模式、预算默认值、专家回答限制、skill 传递方式、右栏面板显示与**自建角色预设**。
+- **设置页**：设置 → 圆桌会议，配置默认协作模式/预算、专家回答限制、skill 传递方式、右栏面板显示、**自建角色/阵容预设**、**工具库**、**专家提示词与回答格式**、**任务分配偏好（给主持人）**与红队风格。侧边栏「会议设置」入口可重新打开三栏设置卡（或只读查看最近一次已确认设置）。
 
 ## 协作模式
 
@@ -251,19 +267,28 @@ git pull && pnpm build
 | **专家每轮最多意见数** | 0（不限制） | 专家 prompt 约束 |
 | **反馈开关** | 开 | 会议结束后是否询问 1 键有用度（关闭即永久不再弹） |
 | **skill 传递方式** | 主持人中转 `relay` | skill 由主持人读后转交 / 专家自行用 `skill` 工具加载（`direct`） |
+| **设置卡 / 高级默认值** | M1–M6 默认 | 三栏卡按场覆盖；高级开关默认：工具库关、KB 限额关、方向决策开、提示词覆盖关、路由偏好关、KB 整理提醒开；「保存为默认」只写会议无关默认项（不写名称/目标/KB 路径/skills/阵容） |
+| **工具库** | 关，默认集合为空 | 适配器工具放 `<DSH_HOME>/roundtable/tools/`；`toolDefaults` 标记新会议默认带入；设置卡可逐专家覆盖 |
+| **提示词默认选择** | 标准格式 + 官方片段 | `promptDefaults`（回答格式、片段、总纲片段、红队风格、逐专家覆盖）；创建会议时冻结 `Meeting.promptSnapshot` |
+| **路由偏好** | 关，规则为空 | `routingPreferences`（标签/说明/provider/model/可选推理强度/启停）；仅在本场 `advanced.routing.enabled=true` 时注入主持人提示 |
+| **知识库读取限额 / 信任文件夹** | 关；小文件 < 1 MiB；每文件 5 次；无信任文件夹 | 单场 `kbGuard`；计数 `kb-reads.json`；超额经 `userQuestions` 审批；只约束 `roundtable_kb_read`（软约束） |
+| **知识库整理提醒** | 开 | `kbReminder`；检测 `AI-INDEX.md` / `INDEX.md` / `index.json`；可复制模板 + 生成 `AI-INDEX.md` 草稿 |
 
 ## 工具一览（模型可见协议）
 
 | 工具 | 作用 |
 | --- | --- |
-| `roundtable_plan_meeting` | **开会第一步**：出会议草案卡片（两张 Markdown 表：会议设置 + 专家名单，可填专家提示词），阻塞等用户确认；返回 `approved`（确定开始）/ `revise`（附用户意见与 `changes`，改完再弹）。**不创建会议**。 |
-| `roundtable_create` | 建会，调用者成为主持人（v0.2.31 起支持 `kb_path` / `skills` / `skill_delivery`，按卡片确认值创建） |
+| `roundtable_plan_meeting` | **开会第一步**：创建待确认草案并显示 Web 三栏设置卡（左栏可改、中栏阵容/资料只读、右栏目标只读），阻塞等用户确认；无 Web 心跳时回退宿主 Markdown `userQuestions` 卡。返回 `approved`+`plan_id` / `revise`（附意见与 `changes`）/ `cancelled` / `unavailable`。**不创建会议**。 |
+| `roundtable_create` | 建会，调用者成为主持人；支持 `plan_id`（确认值优先且一次性消费）或显式参数（`name`/`goal`/`mode`/`max_rounds`/`max_tokens`/`kb_path`/`skills`/`skill_delivery`/`advanced`），并冻结 `advanced` 与 `promptSnapshot` |
 | `roundtable_add_node` / `remove_node` | 增删专家节点（可续聊子代理 + 总纲 persona）；`add_node` 可选 `reasoning_effort`（取值由模型能力定义，不传即继承主持人）与 `prompt`（专家补充定位：只放宽专长，不放宽总纲红线） |
 | `roundtable_connect` / `disconnect` | 建/删连线（单向 / 双向） |
 | `roundtable_speak` | 发言写入会议记录（可定向，不填交网关） |
 | `roundtable_send_message` | 直达消息。主持人↔专家、专家→汇总网关始终可用；平等模式下专家之间只有存在匹配的边才能发送（forward 单向 / bidirectional 双向）。统筹与红队模式仍由主持人中转 |
 | `roundtable_summarize` | 拉取汇聚网关结构化摘要 |
-| `roundtable_request_decision` | 暂停会议、请求人类决策（可选 `claim_ids`：用户拍板后**自动结算**对应主张并记为「用户裁决」；读不懂/没回应的保持未裁决） |
+| `roundtable_request_decision` | 暂停会议、请求人类决策。可选 `scope`：`direction`（默认；本场方向开关关闭时被硬拒）/ `review`（强制人工审批，不受该开关影响）；可选 `claim_ids`：用户拍板后**自动结算**对应主张并记为「用户裁决」，读不懂/没回应的保持未裁决 |
+| `roundtable_tool_save` | 保存/更新工具库适配器（manifest + 可选脚本/README），标记为草稿待设置页审核（不运行） |
+| `roundtable_tool_call` | 在当前会议调用选中的适配器工具（`name`、`arguments`）；guard + 工具二次校验，首次/高风险调用审批，写入 `tool-calls.jsonl` 审计 |
+| `roundtable_route_expert` | 仅主持人：显式切换现有专家节点的模型路由（`name`=节点 key，`provider`、`model`，可选 `reasoning_effort`/`reason`/`rule_tag`）；经宿主 `selectModel`，成功后更新节点与 `routeHistory`，失败不改旧路由；新路由从专家下一步生效 |
 | `roundtable_claim` | **决策账本**：登记一条主张（proposal / risk / question）。主持人或专家均可用（参与者校验）；`needs_decision=true` 让专家请求人拍板，主持人下一轮冒泡成决策卡。按内容幂等 |
 | `roundtable_adjudicate` | **仅主持人**记录主持人自己的裁决（accepted / rejected / parked），**理由必填**。不再提供 `adjudged_by` 参数——专家不能调用；“用户裁决”只能由真实决策卡回答结算写入。已裁决主张不可覆盖 |
 | `roundtable_status` | 会议全景（节点活动、连线、预算、待决策、待办行为记录、**知识库缓存命中/失效**、**决策账本与未裁决主张**、**专家上下文压力**） |
@@ -271,11 +296,12 @@ git pull && pnpm build
 | `roundtable_set_budget` | 调整预算 / 闭麦恢复 |
 | `roundtable_proxy_think` | 代理思考：导演为黑盒模型做思考铺垫 + 参数翻译 |
 | `roundtable_start_review` | 发起针锋相对评审：记录用户问题与主持人方案（首轮 reviewPass=1；上一轮 done 后再调 = 新一轮复审，需不超过 maxReviewPass=3，超上限须 `user_approved_extra_pass=true`） |
-| `roundtable_collect_review` | 收集红队专家发言为观点（LLM 拆分含证据分级，失败本地兜底），打开评审弹窗 |
+| `roundtable_collect_review` | 收集红队专家发言为观点（LLM 拆分含证据分级，失败本地兜底）；评审记录就绪，评审窗口由你点击徽标/按钮打开 |
 | `roundtable_finish_review` | 结束本轮评审（→ done），附修订说明；闭环复审由此进入下一轮 |
 | `roundtable_export_review` | 导出完整评审记录（多轮/观点/表态/驳回理由/修订对照）为 Markdown 交付物 |
 | `roundtable_export_meeting` | `format="brief"`（默认）导出**一页式决策收口报告**（已采纳决定 + 依据 + 裁决者、未决/驳回/搁置、人类决策卡、评审异议、下一步行动、阅读边界）到 `<meetingDir>/export-brief.md`。`format="full"` 导出**整场会议档案**到 `export.md`（元数据、逐轮发言、评审、用户调整）；`save: false` 只取文本。 |
 | `roundtable_kb_digest` | 记下某个知识库文件的要点摘要（插件自己 `stat` 出 `size`/`mtime` 作失效键）；下次 `roundtable_status` 显示 `[HIT]` 即可复用而不重读 |
+| `roundtable_kb_read` | 知识库中介读取（主持人与专家均可用）：相对路径（可选 1-based `offset`/`limit`，默认 200 行、上限 500 行）；真实路径逃逸拒绝；小文件/信任文件夹直接放行；其余按会议+文件计数（`kb-reads.json` 持久化、主持人与专家共享）；超额经用户审批（允许这一次 / 本场该文件不再询问 / 拒绝；60 秒超时/离线拒绝）；返回正文与 `decision/counted/limit/used/remaining` 元信息 |
 | `roundtable_close` | 结束会议（记录保留） |
 
 ## 使用边界与注意事项
@@ -283,7 +309,10 @@ git pull && pnpm build
 - **一个主持人同一时间只能带一场活动会议**：新开会前先 `roundtable_close`。
 - **专家是回合制子代理**：消息唤醒 → 干一整轮 → 空闲；「辩论」是消息驱动的异步轮流对话，不是实时并发。
 - **子代理的最终回复不可被程序直接读取**：专家必须通过 `roundtable_speak` 把产出写入会议记录，汇聚网关与主持人从记录读取。这是协议约束，不是 bug。
-- **设置卡片没有富表单**：原生 `userQuestions` 只有「选项列表 + 一个自由文本框」，所以"可改全部"是靠**自由文本 + 回流重建**实现的（写明改动 → 主持人重出草案再确认），而不是点选式表单；点选式编辑面板属后续版本。
+- **设置卡片**：Web 端是 rc.21 的三栏设置卡（左栏可编辑基础/高级参数，中栏阵容/资料与右栏目标只读；「仍需修改」把意见交给主持人重建草案；「保存为默认」只写会议无关默认项）。它注册为全局 `shell.overlay`，也可从侧边栏「会议设置」重新打开；无 Web 客户端时回退宿主 `userQuestions` Markdown 卡。
+- **rc.21 不接 MCP**：工具库只运行自定义/适配器工具（文件夹 manifest + 子进程 JSON 协议），不接 MCP 服务器。
+- **知识库读取限额是软约束**：只约束 `roundtable_kb_read`，不硬拦宿主 `read/grep/glob/pwsh`（由提示词引导主持人与专家走中介读取）；小文件/信任文件夹/阈值只对通过该工具的完整读取生效；工具库调用次数不受此限额约束。
+- **拓扑图工作路线增强暂缓**到后续版本（本版只做评审窗口不再自动弹出）；提示词自定义只开放专家/红队 persona、回答格式与少量可选总纲补充片段，主持人 usage/工具说明/安全基线不可改；不做蓝队/辩论改版与专家四分类。
 - **skill 由 DSH 原生发现**：插件不做导入动作，只读 `ctx.skills` 清单与正文；导入 = 把 skill 文件放进官方目录。若宿主未挂载 skill 服务，卡片上的清单为空、`direct` 模式自动降级为"不要调用 `skill` 工具"，插件本身照常工作。
 - **会议已选 skill 在创建时固化**：会议中途无法改会议的 skill 清单；需要新资料时走 `relay` 路径由主持人转交。
 - **人类决策依赖 `userQuestions` 服务**（标准 Web profile 自带）；其他 profile 若无此服务，决策功能不可用，设置卡片会返回 `decision="unavailable"` 让主持人改用文字确认。
@@ -383,12 +412,14 @@ git tag v<version> && git push origin v<version>     # GitHub Release 的触发�
 
 ### 卸载与数据清理
 
-卸载插件**不会**删除你的会议记录与偏好，它们留在下面三处，需要你自己决定删不删：
+卸载插件**不会**删除你的会议记录、偏好与自定义资产，它们留在下面这些位置，需要你自己决定删不删：
 
 | 位置 | 内容 | 说明 |
 |---|---|---|
-| `<工作区>/.roundtable/<会议 id>/` | `meeting.json`、`transcript.jsonl`（**完整对话正文**）、`review.json`、`user-actions.jsonl`、`export.md` | 每个用过的工作区各一份；`.gitignore` 已忽略，但**含敏感内容**，不再需要时请手动删除 |
-| `<DSH_HOME>/roundtable/preferences.json` | 默认模式、预算默认值、界面入口开关、角色/阵容预设 | 全局偏好，卸载后可删 |
+| `<工作区>/.roundtable/<会议 id>/` | `meeting.json`、`transcript.jsonl`（**完整对话正文**）、`review.json`、`user-actions.jsonl`、`kb-reads.json`、`tool-calls.jsonl`、`export*.md` | 每个用过的工作区各一份；`.gitignore` 已忽略，但**含敏感内容**，不再需要时请手动删除 |
+| `<DSH_HOME>/roundtable/preferences.json` | 默认模式/预算、界面入口开关、角色/阵容预设、工具/提示词/路由默认值、会议高级默认值 | 全局偏好，卸载后可删 |
+| `<DSH_HOME>/roundtable/tools/` | 自定义/适配器工具文件夹（`manifest.json` + 适配器脚本 + README） | 用户工具库，卸载后可删 |
+| `<DSH_HOME>/roundtable/prompts/user/` | 用户提示词片段/副本（`manifest.json` + `*.md`） | 用户提示词自定义；官方片段在插件包内 |
 | `<工作区>/feedback.jsonl` | 匿名反馈（评分与可选备注） | 工作区级，卸载后可删 |
 
 插件的 web 路由（`/plugins/dsh-plugin-roundtable/state` 与 `/rpc`）通过 `ctx.effect`

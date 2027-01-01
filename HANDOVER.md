@@ -1,21 +1,21 @@
 # 交接文档 · RoundTable 插件
 
-> **给“下一个对话/下一位接手者”的入口。** 读完这一份就够，不需要回看之前的对话记录。
+> **给下一个对话/接手者的入口**：先读 [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md)（权威现状 / 文件地图 / 命令 / 红线）与仓库根 [AGENTS.md](AGENTS.md)；本文件保留历史演进与坑位记录，带版本号的小节是历史存档。
 >
-> 最后更新：2026-12-19 · 插件版本 `1.0.0-rc.19` · 宿主基线 `DeepSeek Harness 0.3.0-rc.4`
-> 仓库：`F:\AI\DSH\1changyong\dsh-plugin-roundtable`（origin: `github.com/9931666/dsh-plugin-roundtable`）
+> 最后更新：2027-01-01 · 插件版本 `1.0.0-rc.21` · 宿主基线 `DeepSeek Harness 0.4.0-rc.2`
+> 源码目录：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
 
-## 0. 一句话现状
+## 0. 一句话现状（2027-01-01，rc.21）
 
-已适配 **DSH 0.3.0-rc.4**（rc.16）。功能齐备、全部门禁全绿。
-rc.13 新增**决策账本**；rc.14 修通**思考路径**；rc.16 **版本适配**（否则宿主启动时直接跳过本插件）；
-**rc.19 完成信任闭环整改**（见下方 0.6）：账本权限、多选结算、有向路由约束、活动回合额度，以及默认一页式决策收口报告 + 证据卡。
+- 当前版本 **`1.0.0-rc.21`**，宿主基线 **`DeepSeek Harness 0.4.0-rc.2`**；v2 升级计划（M1–M7）已全部完成，功能与门禁全绿。
+- 验证：双端 `tsc --noEmit` 通过；**356/356** 测试（Windows 沙箱下工具库子进程测试需完整权限，否则 `spawn EPERM`）；生产构建（`lib/index.js` + `lib/client.js` + 声明文件）；compatibility **45/45**；`verify-package --strict` **21/21**；本地 `npm pack` 已生成。
+- git：rc.20 基线 `d440d30` → M1 `656e021` → M2 `943bfc3` → M3 `86fcaf2` → M4 `012f885` → M5 `ed45822` → M6 `e1b0faf` → M7 本地提交与 tag `v1.0.0-rc.21`（以 `git log` 为准）。
+- 发布状态：**未 push、未 npm publish**（按用户要求由用户自行推送/发布）；本地 tag 已打。
+- 权威细节：`docs/SPECIAL-POINTERS.md`、`roundtable-upgrade-plan-v2.md`、`release-notes/v1.0.0-rc.21.md`、`docs/TOOL-ADAPTER-SPEC.md`、`docs/KB-INDEX-TEMPLATE.md`。
 
-> ⚠️ **发布状态**：rc.15 已发到 npm `next`（但宿主升到 0.3.0-rc.4 后它会被拒绝）；
-> **rc.16 是适配 0.3.0-rc.4 的修复版，尚未发布**。发布是当前第一优先级。
-> 另：`dshmarket@1.73.15` 也不兼容 0.3.0-rc.4，用户自行从 GitHub 更新，不归本插件。
+> ⚠️ **历史存档说明**：从 §0.3 到 §0.6 及更早的内容写于 rc.16–rc.19 / 宿主 0.3.0-rc.4 时代，其中旧版本号、旧路径和“尚未发布”等表述都不再是现状；需要历史决策与坑位时再读。当前入口以本节与 SPECIAL-POINTERS 为准。
 
 ---
 
@@ -122,6 +122,26 @@ Remove-Item nm-trash-b -Recurse -Force
 1. **按需加载低频工具**未启用——宿主 `deferLoading` 只在部分模型路由原生生效，其余会退化为常驻，未逐路由实测前不冒进；
 2. 圆桌 `redteam` 与相邻 Crossfire 的评审职责收敛、旧宿主兼容分支清理（属架构后续）；
 3. 代理思考仍只返回模板并把任务摘要记入转录，尚未做成“推理 → 参数 → 产物”的可追溯记录。
+
+## 0.7 rc.20 / rc.21 做了什么（2027-01-01）
+
+### rc.20（基线）
+
+- 适配 DeepSeek Harness `0.4.0-rc.2`（workspace 目录、Web 路由鉴权、`agent/request-finish`、`MessageSourceMap` 落点、RPC `error.details`、cordis 4.3）；rc.20 基线提交 `d440d30`，各版发布说明见 `release-notes/v1.0.0-rc.20.md` 与更早文件。
+
+### rc.21（v2 计划 M1–M7）
+
+| 里程碑 | 内容 | 关键落点 |
+| --- | --- | --- |
+| M1 三栏卡 | 待确认草案、`plan_id`、全局 `shell.overlay` + 侧边栏「会议设置」入口、中/右栏只读、评审不再自动弹、schema v3 | `src/plan-session.ts`、`src/client/SetupCard.tsx` / `SetupOverlay.tsx` / `SetupPanel.tsx`、`src/client/RoundTableView.tsx` |
+| M2 工具库 | 自定义/对接适配器（不接 MCP）、manifest + 子进程 JSON、保存/列表/验证 UI、guard、审批、审计、对接提示文档 | `src/tool-library.ts`、`src/tool-policy.ts`、`src/client/ToolLibrarySettings.tsx`、`docs/TOOL-ADAPTER-SPEC.md` |
+| M3 方向开关 | `scope=direction/review`、单场与全局开关、关闭时硬拒方向类、强制审批例外 | `src/tools.ts`（`roundtable_request_decision`）、`src/prompt.ts`、`src/preferences.ts` |
+| M4 提示词/红队 | 官方只读 + 用户副本、选择器/合成预览、冻结快照、回答格式、红队客观/情绪化 | `src/prompt-assets.ts`、`src/prompt-compose.ts`、`src/client/PromptSettings.tsx`、`prompts/official/` |
+| M5 路由偏好 | `routingPreferences` 规则 UI、单场门控的主持人动态提示段、`roundtable_route_expert`（`selectModel` + `routeHistory`） | `src/routing-preferences.ts`、`src/index.ts`（`roundtable:routing`）、`src/client/RoutingPreferencesSettings.tsx`、`src/tools.ts` |
+| M6 KB 限额 + 索引提醒 | `roundtable_kb_read`、阈值/信任夹/会议共享计数/审批/`kb-reads.json`、索引检测/模板/`AI-INDEX.md` 草稿、设置卡与知识库面板提醒 | `src/kb-read.ts`、`src/kb-index.ts`、`src/kb-index-template.ts`、`src/client/KbIndexReminder.tsx`、`docs/KB-INDEX-TEMPLATE.md`、`src/rpc.ts`（`roundtable/kb.indexDraft`） |
+| M7 文档与发布 | SPECIAL-POINTERS/AGENTS/README/HANDOVER 刷新、rc.21 发布说明、版本号统一升 rc.21、构建/npm 包/tag | `docs/SPECIAL-POINTERS.md`、`README.md`、`README.zh.md`、`release-notes/v1.0.0-rc.21.md`、`package.json`、`src/version.ts` |
+
+**当前边界**：拓扑图工作路线增强暂缓；不接 MCP；不做蓝队/专家四分类；KB 限额只约束 `roundtable_kb_read`、不硬拦 `read/grep/glob/pwsh`；提示词硬约束基线不可取消。完整风险与不变量见 `docs/SPECIAL-POINTERS.md`。
 
 
 ---

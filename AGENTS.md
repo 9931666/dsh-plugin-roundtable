@@ -1,11 +1,8 @@
 # AGENTS.md · RoundTable 插件
 
-开始任何工作前，先读：
+开始任何工作前，先读 [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) —— 当前权威现状（`1.0.0-rc.21`）、关键文件地图、少读上下文的入口、红线、目录与验证命令。
 
-- [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) —— 插件现状、关键文件地图、少读上下文的入口、红线、目录与验证命令。
-- 如果用户正在让你做 `1.0.0-rc.21` 升级，再读当前升级计划：
-  `F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`
-  （v2 是权威设计；旧的 `roundtable-upgrade-plan.md` 已过时）。
+`1.0.0-rc.21` 升级（v2 计划 M1–M7）已完成；设计背景与历史决策见 `F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`（v2 是权威设计记录；旧的 `roundtable-upgrade-plan.md` 已过时）。新任务先以 SPECIAL-POINTERS 为准。
 
 要求：
 - 不要整仓通读；先看地图，再按功能 grep 少量文件。不要读 `node_modules`、`lib`、生成的 logo 文件。
