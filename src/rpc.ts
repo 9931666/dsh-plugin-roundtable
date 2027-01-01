@@ -36,6 +36,7 @@ import {
   SQUAD_MAX,
   SQUAD_MEMBER_MAX,
   defaultMeetingDefaults,
+  defaultPromptDefaults,
   sanitizeHiddenPanels,
   sanitizeRolePresets,
   sanitizeSquads,
@@ -63,6 +64,8 @@ import { effectWithOptionalDisposer } from './harness-compat.ts'
 import type { PlanAnswerAction, PlanSessionService } from './plan-session.ts'
 import type { ToolLibrary } from './tool-library.ts'
 import type { ToolPolicyRegistry } from './tool-policy.ts'
+import type { PromptAssetService } from './prompt-assets.ts'
+import type { PromptSelection } from './prompt-compose.ts'
 
 /** RPC result envelope (mirrors the apiproxy wire shape). */
 export type RpcResult<T> =
@@ -95,6 +98,8 @@ export interface RoundTableRuntime {
   plans: PlanSessionService
   /** rc.21 M2：工具库服务。 */
   toolLibrary: ToolLibrary
+  /** rc.21 M4：提示词资产服务。 */
+  promptAssets: PromptAssetService
   /** rc.21 M2：活跃会议工具策略（保存/删除后刷新提示词）。 */
   toolPolicy: ToolPolicyRegistry
   /** rc.21 M2：重新扫描活跃会议并刷新工具策略/提示词。 */
@@ -262,6 +267,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               setupEntryEnabled: prefs.setupEntryEnabled ?? true,
               meetingDefaults: prefs.meetingDefaults ?? defaultMeetingDefaults(prefs.feedbackEnabled),
               toolDefaults: Array.isArray(prefs.toolDefaults) ? prefs.toolDefaults : [],
+              promptDefaults: prefs.promptDefaults ?? defaultPromptDefaults(),
               rolePresets: sanitizeRolePresets(prefs.rolePresets),
               squads: sanitizeSquads(prefs.squads),
             })
@@ -296,6 +302,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               setupEntryEnabled: next.setupEntryEnabled ?? true,
               meetingDefaults: next.meetingDefaults ?? defaultMeetingDefaults(next.feedbackEnabled),
               toolDefaults: Array.isArray(next.toolDefaults) ? next.toolDefaults : [],
+              promptDefaults: next.promptDefaults ?? defaultPromptDefaults(),
               rolePresets: sanitizeRolePresets(next.rolePresets),
               squads: sanitizeSquads(next.squads),
             })
@@ -733,6 +740,60 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               // 验证结果已写入 manifest；策略刷新失败不覆盖它。
             }
             return ok(result)
+          }
+          case 'roundtable/prompts.list': {
+            return ok({ fragments: await runtime.promptAssets.list() })
+          }
+          case 'roundtable/prompts.preview': {
+            const body = payload as {
+              selection?: unknown
+              mode?: unknown
+              expertKey?: unknown
+            } | undefined
+            const rawSelection = body?.selection ?? body
+            const selection = rawSelection !== null && typeof rawSelection === 'object' && !Array.isArray(rawSelection)
+              ? rawSelection as PromptSelection
+              : {}
+            const mode = body?.mode === 'redteam' ? 'redteam' : 'orchestrated'
+            const expertKey = typeof body?.expertKey === 'string' && body.expertKey.trim() !== ''
+              ? body.expertKey.trim()
+              : undefined
+            return ok({
+              text: await runtime.promptAssets.preview(selection, {
+                mode,
+                ...(expertKey === undefined ? {} : { expertKey }),
+              }),
+            })
+          }
+          case 'roundtable/prompts.save': {
+            const body = payload as Record<string, unknown> | undefined
+            if (body === undefined || body === null || typeof body !== 'object') {
+              return fail('payload must be a prompt fragment object')
+            }
+            const saved = await runtime.promptAssets.save({
+              ...(typeof body.id === 'string' ? { id: body.id } : {}),
+              ...(typeof body.name === 'string' ? { name: body.name } : {}),
+              ...(typeof body.description === 'string' ? { description: body.description } : {}),
+              ...(body.category === undefined ? {} : { category: body.category }),
+              ...(body.defaultOn === undefined ? {} : { defaultOn: body.defaultOn }),
+              ...(body.appliesTo === undefined ? {} : { appliesTo: body.appliesTo }),
+              ...(body.order === undefined ? {} : { order: body.order }),
+              ...(typeof body.body === 'string' ? { body: body.body } : {}),
+              ...(typeof body.text === 'string' ? { text: body.text } : {}),
+            })
+            return ok({ fragment: saved })
+          }
+          case 'roundtable/prompts.restore': {
+            const body = payload as { id?: unknown } | undefined
+            const id = typeof body?.id === 'string' ? body.id.trim() : ''
+            if (id === '') return fail('payload must be { id }')
+            return ok(await runtime.promptAssets.restore(id))
+          }
+          case 'roundtable/prompts.delete': {
+            const body = payload as { id?: unknown } | undefined
+            const id = typeof body?.id === 'string' ? body.id.trim() : ''
+            if (id === '') return fail('payload must be { id }')
+            return ok(await runtime.promptAssets.delete(id))
           }
           default:
             return fail(`unknown endpoint: ${endpoint}`)

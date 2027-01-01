@@ -48,6 +48,7 @@
   },
   "files": [
     "lib",
+    "prompts",
     "cordis.patch.yml",
     "release-notes",
     "README.md",

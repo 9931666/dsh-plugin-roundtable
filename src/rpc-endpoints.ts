@@ -59,6 +59,11 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   { endpoint: 'roundtable/tools.save', kind: 'global', requireActive: false, purpose: '保存/更新工具库条目（manifest + 脚本）' },
   { endpoint: 'roundtable/tools.delete', kind: 'global', requireActive: false, purpose: '删除工具库条目' },
   { endpoint: 'roundtable/tools.verify', kind: 'global', requireActive: false, purpose: '运行适配器验证工具（需 confirm）' },
+  { endpoint: 'roundtable/prompts.list', kind: 'global', requireActive: false, purpose: '列出官方/用户提示词片段' },
+  { endpoint: 'roundtable/prompts.preview', kind: 'global', requireActive: false, purpose: '合成提示词/回答格式预览' },
+  { endpoint: 'roundtable/prompts.save', kind: 'global', requireActive: false, purpose: '保存用户提示词副本/自定义片段' },
+  { endpoint: 'roundtable/prompts.restore', kind: 'global', requireActive: false, purpose: '恢复官方提示词（移走用户副本）' },
+  { endpoint: 'roundtable/prompts.delete', kind: 'global', requireActive: false, purpose: '删除自定义提示词片段' },
 
   // ---- 会议写入（必须 active） ----
   { endpoint: 'roundtable/edge.add', kind: 'meeting-write', requireActive: true, purpose: '加连线' },

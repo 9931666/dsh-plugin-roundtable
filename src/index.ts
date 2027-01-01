@@ -48,6 +48,7 @@ import { join } from 'node:path'
 import { createPlanSession } from './plan-session.ts'
 import { createToolLibrary } from './tool-library.ts'
 import { ToolPolicyRegistry, createToolGuard } from './tool-policy.ts'
+import { createPromptAssetService } from './prompt-assets.ts'
 import { listMeetings, readMeeting } from './state.ts'
 
 export const name = 'roundtable'
@@ -135,6 +136,7 @@ export function apply(ctx: Context, config: Config): void {
   const plans = createPlanSession()
   ctx.effect(() => () => plans.dispose(), 'roundtable: plan session cleanup')
   const toolLibrary = createToolLibrary()
+  const promptAssets = createPromptAssetService()
   const toolPolicy = new ToolPolicyRegistry()
   ctx.effect(() => ctx.tools.guard(createToolGuard(toolPolicy)), 'roundtable: tool guard')
 
@@ -191,6 +193,7 @@ export function apply(ctx: Context, config: Config): void {
     stateDir: resolved.stateDir,
     plans,
     toolLibrary,
+    promptAssets,
     toolPolicy,
     refreshToolPolicies,
   }
@@ -240,6 +243,7 @@ export function apply(ctx: Context, config: Config): void {
     getSkillDelivery: () => (runtime.prefs.get()).skillDelivery ?? 'relay',
     plans,
     toolLibrary,
+    promptAssets,
     toolPolicy,
     refreshToolPolicies,
     getAdvancedDefaults: () => meetingAdvancedFromPreferences(runtime.prefs.get()),

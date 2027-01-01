@@ -10,6 +10,7 @@ import type * as React from 'react'
 import type { RpcCaller, RoundTablePrefs, WireFeedbackEntry, WireProviderOption, WireRolePreset, WireRoleSquad } from './wire.ts'
 import { InlineIcon } from './icons.tsx'
 import { ToolLibrarySettings } from './ToolLibrarySettings.tsx'
+import { PromptSettings } from './PromptSettings.tsx'
 import styles from './RoundTableSettings.module.css'
 
 export interface RoundTableSettingsInjected {
@@ -607,6 +608,13 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
       </div>
       <div className={styles.sectionDivider} />
       <ToolLibrarySettings rpc={rpc} t={t} />
+      <div className={styles.sectionDivider} />
+      <PromptSettings
+        rpc={rpc}
+        t={t}
+        value={prefs.promptDefaults}
+        onChange={(next) => patch({ promptDefaults: next })}
+      />
       <div className={styles.sectionDivider} />
       <div className={styles.field}>
         <label className={styles.label}>{t('settingsLegend')}</label>

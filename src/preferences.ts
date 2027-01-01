@@ -36,6 +36,7 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { MeetingAdvancedSettings, RolePreset, RoleSquad, RoleSquadMember } from './types.ts'
 import { writeTextAtomic } from './state.ts'
+import { isAnswerFormat, type AnswerFormatId } from './prompt-compose.ts'
 
 /* ------------------------------------------------------------------ *
  * 0. 偏好文件位置
@@ -96,6 +97,8 @@ export interface RoundTablePreferences {
   readonly meetingDefaults: MeetingDefaults
   /** M2：工具库里标记“默认带入会议”的工具 id 集合（单场卡可再改）。 */
   readonly toolDefaults: string[]
+  /** M4：提示词片段/回答格式/红队风格的全局默认选择。 */
+  readonly promptDefaults: PromptDefaults
   /** B3：用户自建角色预设（全局偏好；不预置任何内置角色）。 */
   readonly rolePresets: RolePreset[]
   /** B3+：用户自建阵容预设（一次套用多位专家；同样不预置）。 */
@@ -107,11 +110,47 @@ export interface MeetingDefaults {
   tools: { enabled: boolean; selectedIds: string[] }
   directionGate: boolean
   kbGuard: { enabled: boolean; smallFileBytes: number; defaultLimit: number; trustedFolders: string[] }
-  prompts: { enabled: boolean; answerFormat?: string; fragmentIds?: string[]; charterFragmentIds?: string[] }
+  prompts: {
+    enabled: boolean
+    answerFormat?: string
+    customAnswerFormat?: string
+    fragmentIds?: string[]
+    charterFragmentIds?: string[]
+  }
   routing: { enabled: boolean }
   redteamStyle: 'objective' | 'emotional'
   kbReminder: boolean
   feedbackEnabled: boolean
+}
+
+/** M4：可直接落到偏好 `promptDefaults` 的选择（不含本场启用开关）。 */
+export interface PromptDefaults {
+  answerFormat: AnswerFormatId
+  customAnswerFormat?: string
+  fragmentIds?: string[]
+  charterFragmentIds?: string[]
+  redteamStyle: 'objective' | 'emotional'
+  /** 逐专家覆盖；缺省 = 继承公共片段。 */
+  perExpert?: Record<string, string[]>
+}
+
+export function defaultPromptDefaults(): PromptDefaults {
+  return { answerFormat: 'standard', redteamStyle: 'objective' }
+}
+
+/** 旧偏好或卡片保存的 meetingDefaults → promptDefaults（兼容读取）。 */
+export function promptDefaultsFromMeetingDefaults(defaults: MeetingDefaults | undefined): PromptDefaults {
+  const prompts = defaults?.prompts
+  const answerFormat = isAnswerFormat(prompts?.answerFormat) ? prompts.answerFormat : 'standard'
+  return {
+    answerFormat,
+    ...(typeof prompts?.customAnswerFormat === 'string' && prompts.customAnswerFormat.trim() !== ''
+      ? { customAnswerFormat: prompts.customAnswerFormat.slice(0, 4000) }
+      : {}),
+    ...(Array.isArray(prompts?.fragmentIds) ? { fragmentIds: [...prompts.fragmentIds] } : {}),
+    ...(Array.isArray(prompts?.charterFragmentIds) ? { charterFragmentIds: [...prompts.charterFragmentIds] } : {}),
+    redteamStyle: defaults?.redteamStyle === 'emotional' ? 'emotional' : 'objective',
+  }
 }
 
 /** 默认高级设置：严格对应 v2 §0.3 的初始默认值。 */
@@ -120,7 +159,7 @@ export function defaultMeetingDefaults(feedbackEnabled = true): MeetingDefaults 
     tools: { enabled: false, selectedIds: [] },
     directionGate: true,
     kbGuard: { enabled: false, smallFileBytes: 1_048_576, defaultLimit: 5, trustedFolders: [] },
-    prompts: { enabled: false, answerFormat: 'standard', fragmentIds: [], charterFragmentIds: [] },
+    prompts: { enabled: false, answerFormat: 'standard' },
     routing: { enabled: false },
     redteamStyle: 'objective',
     kbReminder: true,
@@ -147,6 +186,7 @@ export function defaultPreferences(defaultMode: RoundTablePreferences['defaultMo
     setupEntryEnabled: true,
     meetingDefaults: defaultMeetingDefaults(),
     toolDefaults: [],
+    promptDefaults: defaultPromptDefaults(),
     rolePresets: [],
     squads: [],
   }
@@ -194,6 +234,21 @@ function sanitizeExpertOverrides(value: unknown): Record<string, string[]> {
   return out
 }
 
+/** 提示词逐专家覆盖：空数组也是合法覆盖（= 该专家不用任何公共片段）。 */
+function sanitizePromptExpertOverrides(value: unknown): Record<string, string[]> | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string[]> = {}
+  let count = 0
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 32) break
+    const name = key.trim()
+    if (name === '' || !Array.isArray(raw)) continue
+    out[name.slice(0, 64)] = sanitizeStringList(raw, 'id', 200)
+    count += 1
+  }
+  return Object.keys(out).length === 0 ? undefined : out
+}
+
 function rawObject(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -216,6 +271,14 @@ export function sanitizeMeetingDefaults(value: unknown, base: MeetingDefaults): 
     const trimmed = current.trim()
     return trimmed === '' ? fallback : trimmed.slice(0, 64)
   }
+  const longText = (current: unknown, fallback: string | undefined): string | undefined => {
+    if (typeof current !== 'string') return fallback
+    return current.trim().slice(0, 4000)
+  }
+  const format = (current: unknown, fallback: string | undefined): string | undefined => {
+    if (isAnswerFormat(current)) return current
+    return isAnswerFormat(fallback) ? fallback : undefined
+  }
   const list = (current: unknown, fallback: string[] | undefined): string[] | undefined =>
     Array.isArray(current) ? sanitizeStringList(current, 'id') : fallback
   return {
@@ -236,9 +299,14 @@ export function sanitizeMeetingDefaults(value: unknown, base: MeetingDefaults): 
     },
     prompts: {
       enabled: bool(promptsRaw.enabled, base.prompts.enabled),
-      ...(text(promptsRaw.answerFormat, base.prompts.answerFormat) === undefined
+      ...(format(promptsRaw.answerFormat, base.prompts.answerFormat) === undefined
         ? {}
-        : { answerFormat: text(promptsRaw.answerFormat, base.prompts.answerFormat) }),
+        : { answerFormat: format(promptsRaw.answerFormat, base.prompts.answerFormat) }),
+      ...(longText(promptsRaw.customAnswerFormat, base.prompts.customAnswerFormat) === undefined
+        ? {}
+        : longText(promptsRaw.customAnswerFormat, base.prompts.customAnswerFormat) === ''
+          ? {}
+          : { customAnswerFormat: longText(promptsRaw.customAnswerFormat, base.prompts.customAnswerFormat) }),
       ...(list(promptsRaw.fragmentIds, base.prompts.fragmentIds) === undefined
         ? {}
         : { fragmentIds: list(promptsRaw.fragmentIds, base.prompts.fragmentIds) }),
@@ -268,7 +336,7 @@ export function sanitizeAdvancedSettings(
     tools: { ...normalized.tools, perExpert: sanitizeExpertOverrides(toolsRaw.perExpert) },
     directionGate: normalized.directionGate,
     kbGuard: { ...normalized.kbGuard },
-    prompts: { ...normalized.prompts, perExpert: sanitizeExpertOverrides(promptsRaw.perExpert) },
+    prompts: { ...normalized.prompts, perExpert: sanitizePromptExpertOverrides(promptsRaw.perExpert) ?? {} },
     routing: { ...normalized.routing },
     redteamStyle: normalized.redteamStyle,
     kbReminder: normalized.kbReminder,
@@ -301,6 +369,13 @@ export function meetingDefaultsFromAdvanced(
       ...(advanced.prompts?.answerFormat === undefined
         ? (base.prompts.answerFormat === undefined ? {} : { answerFormat: base.prompts.answerFormat })
         : { answerFormat: advanced.prompts.answerFormat }),
+      ...(advanced.prompts?.customAnswerFormat === undefined
+        ? (base.prompts.customAnswerFormat === undefined || base.prompts.customAnswerFormat === ''
+          ? {}
+          : { customAnswerFormat: base.prompts.customAnswerFormat })
+        : advanced.prompts.customAnswerFormat === ''
+          ? {}
+          : { customAnswerFormat: advanced.prompts.customAnswerFormat }),
       ...(Array.isArray(advanced.prompts?.fragmentIds)
         ? { fragmentIds: [...advanced.prompts.fragmentIds] }
         : (base.prompts.fragmentIds === undefined ? {} : { fragmentIds: [...base.prompts.fragmentIds] })),
@@ -323,6 +398,7 @@ export function meetingAdvancedFromPreferences(prefs: RoundTablePreferences): Me
     ...(prefs.meetingDefaults ?? defaultMeetingDefaults()),
     feedbackEnabled: prefs.feedbackEnabled,
   }
+  const promptDefaults = prefs.promptDefaults ?? promptDefaultsFromMeetingDefaults(base)
   return sanitizeAdvancedSettings({
     ...base,
     tools: {
@@ -330,7 +406,20 @@ export function meetingAdvancedFromPreferences(prefs: RoundTablePreferences): Me
       selectedIds: Array.isArray(prefs.toolDefaults) ? [...prefs.toolDefaults] : [...base.tools.selectedIds],
       perExpert: {},
     },
-    prompts: { ...base.prompts, perExpert: {} },
+    prompts: {
+      ...base.prompts,
+      enabled: base.prompts.enabled,
+      answerFormat: promptDefaults.answerFormat,
+      ...(promptDefaults.customAnswerFormat === undefined
+        ? {}
+        : { customAnswerFormat: promptDefaults.customAnswerFormat }),
+      ...(promptDefaults.fragmentIds === undefined ? {} : { fragmentIds: [...promptDefaults.fragmentIds] }),
+      ...(promptDefaults.charterFragmentIds === undefined
+        ? {}
+        : { charterFragmentIds: [...promptDefaults.charterFragmentIds] }),
+      perExpert: promptDefaults.perExpert ?? {},
+    },
+    redteamStyle: promptDefaults.redteamStyle,
   }, base)
 }
 
@@ -477,6 +566,38 @@ function clampLimit(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback
 }
 
+/** 全局提示词选择净化（与单场 advanced.prompts 共用同一组上限与白名单）。 */
+export function sanitizePromptDefaults(
+  value: unknown,
+  base: PromptDefaults = defaultPromptDefaults(),
+): PromptDefaults {
+  const raw = rawObject(value)
+  const answerFormat = isAnswerFormat(raw.answerFormat) ? raw.answerFormat : base.answerFormat
+  const redteamStyle = raw.redteamStyle === 'emotional' || raw.redteamStyle === 'objective'
+    ? raw.redteamStyle
+    : base.redteamStyle
+  const customRaw = typeof raw.customAnswerFormat === 'string'
+    ? raw.customAnswerFormat.trim().slice(0, 4000)
+    : base.customAnswerFormat
+  const fragmentIds = Array.isArray(raw.fragmentIds)
+    ? sanitizeStringList(raw.fragmentIds, 'id')
+    : (Array.isArray(base.fragmentIds) ? [...base.fragmentIds] : undefined)
+  const charterFragmentIds = Array.isArray(raw.charterFragmentIds)
+    ? sanitizeStringList(raw.charterFragmentIds, 'id')
+    : (Array.isArray(base.charterFragmentIds) ? [...base.charterFragmentIds] : undefined)
+  const perExpert = raw.perExpert !== undefined
+    ? sanitizePromptExpertOverrides(raw.perExpert)
+    : (base.perExpert === undefined ? undefined : { ...base.perExpert })
+  return {
+    answerFormat,
+    ...(customRaw === undefined || customRaw === '' ? {} : { customAnswerFormat: customRaw }),
+    ...(fragmentIds === undefined ? {} : { fragmentIds }),
+    ...(charterFragmentIds === undefined ? {} : { charterFragmentIds }),
+    redteamStyle,
+    ...(perExpert === undefined ? {} : { perExpert }),
+  }
+}
+
 /**
  * 把 `layer` 叠在 `base` 之上并逐字段净化。
  *
@@ -514,6 +635,37 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
     ...sanitizeMeetingDefaults(raw.meetingDefaults, { ...baseDefaults, feedbackEnabled: base.feedbackEnabled }),
     feedbackEnabled,
   }
+  // M4：promptDefaults 是提示词选择的权威偏好；meetingDefaults.prompts 只保留
+  // 卡片开关并与之同步，避免“设置页保存了 promptDefaults，但新会议卡还读旧值”。
+  // 旧文件没有 promptDefaults 时，从 meetingDefaults 的提示词字段推导。
+  const basePromptDefaults = base.promptDefaults ?? promptDefaultsFromMeetingDefaults(baseDefaults)
+  const hasPromptDefaults = Object.prototype.hasOwnProperty.call(raw, 'promptDefaults')
+  const hasMeetingDefaults = Object.prototype.hasOwnProperty.call(raw, 'meetingDefaults')
+  const rawPromptDefaults = hasPromptDefaults
+    ? sanitizePromptDefaults(raw.promptDefaults, basePromptDefaults)
+    : hasMeetingDefaults
+      ? {
+          ...promptDefaultsFromMeetingDefaults(meetingDefaults),
+          ...(basePromptDefaults.perExpert === undefined
+            ? {}
+            : { perExpert: { ...basePromptDefaults.perExpert } }),
+        }
+      : basePromptDefaults
+  const syncedMeetingDefaults: MeetingDefaults = {
+    ...meetingDefaults,
+    prompts: {
+      enabled: meetingDefaults.prompts.enabled,
+      answerFormat: rawPromptDefaults.answerFormat,
+      ...(rawPromptDefaults.customAnswerFormat === undefined || rawPromptDefaults.customAnswerFormat === ''
+        ? {}
+        : { customAnswerFormat: rawPromptDefaults.customAnswerFormat }),
+      ...(rawPromptDefaults.fragmentIds === undefined ? {} : { fragmentIds: [...rawPromptDefaults.fragmentIds] }),
+      ...(rawPromptDefaults.charterFragmentIds === undefined
+        ? {}
+        : { charterFragmentIds: [...rawPromptDefaults.charterFragmentIds] }),
+    },
+    redteamStyle: rawPromptDefaults.redteamStyle,
+  }
 
   return {
     defaultMode: pick('defaultMode', base.defaultMode, asMode),
@@ -529,8 +681,9 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
     sidebarEntryEnabled: pick('sidebarEntryEnabled', base.sidebarEntryEnabled, asBoolean),
     conversationTabEnabled: pick('conversationTabEnabled', base.conversationTabEnabled, asBoolean),
     setupEntryEnabled: pick('setupEntryEnabled', base.setupEntryEnabled, asBoolean),
-    meetingDefaults,
+    meetingDefaults: syncedMeetingDefaults,
     toolDefaults: pick('toolDefaults', base.toolDefaults, (value) => Array.isArray(value) ? sanitizeStringList(value, 'id') : undefined),
+    promptDefaults: rawPromptDefaults,
     rolePresets: pick('rolePresets', base.rolePresets, sanitizeRolePresets),
     squads: pick('squads', base.squads, sanitizeSquads),
   }

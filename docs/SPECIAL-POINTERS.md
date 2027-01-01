@@ -3,7 +3,7 @@
 > **最后更新**：2027-01-01
 > **适用**：当前工作副本 `1.0.0-rc.20`（宿主 `DeepSeek Harness 0.4.0-rc.2`），以及正在进行的 `1.0.0-rc.21` 升级。
 > **用法**：**先读本文件，再读本次升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
-> **进度**：rc.21 的 **M1、M2、M3 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词）；M4–M7 与版本/发布文档仍待做。
+> **进度**：rc.21 的 **M1、M2、M3、M4 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格）；M5–M7 与版本/发布文档仍待做。
 
 ---
 
@@ -11,8 +11,8 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：`1.0.0-rc.20`（M1/M2/M3 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**323/323 测试通过**。
-- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已提交 `943bfc3`；M3 已完成并包含在本轮本地提交中。
+- **当前版本号**：`1.0.0-rc.20`（M1/M2/M3/M4 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**329/329 测试通过**。
+- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已提交 `943bfc3`；M3 已完成并包含在上一轮本地提交中；M4 已完成并包含在本轮本地提交中。
 - **正在进行的升级**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。**v2 是当前权威设计**；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
 - **HANDOVER.md 也已过时**：停在 rc.19 / 0.3.0-rc.4；只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以 `package.json`、`src/version.ts`、v2 文档为准。
@@ -66,6 +66,7 @@
 | 全局面板（侧边栏入口） | `src/client/RoundTablePanel.tsx` |
 | RPC 通道 | `src/rpc.ts`、`src/rpc-endpoints.ts`、`src/client/wire.ts` |
 | 提示词三层 | `src/prompt.ts`（usage 段 / nodePersona）、`src/charter.ts`（会议总纲） |
+| 提示词系统（M4 已完成） | 服务端 `src/prompt-assets.ts`（官方/用户资产、用户副本/恢复）、`src/prompt-compose.ts`（合成/预览/快照）；客户端 `src/client/PromptSettings.tsx` + `PromptSettings.module.css`；官方片段 `prompts/official/manifest.json` + `*.md`；选择/预览 RPC `roundtable/prompts.*` |
 | 红队评审 / 针锋相对 | `src/review-split.ts`、`src/tools.ts` 的 review 工具、`RoundTableView.tsx` 评审弹窗 |
 | 知识库打开/列表/缓存摘要 | `src/kb-digest.ts`、`src/tools.ts` 的 `roundtable_kb_digest`、`src/client/RoundTableView.tsx` KB 面板 |
 | 决策账本 | `src/claims.ts`、`src/claim-verdict.ts`、`src/authority.ts`、`src/tools.ts` |
@@ -81,7 +82,8 @@
 - ✅ **M1 已实现**：服务端 `src/plan-session.ts`；客户端 `src/client/SetupCard.tsx`、`SetupOverlay.tsx`、`SetupPanel.tsx`、`setup-store.ts`、`SetupCard.module.css`；schema v3 与 `meetingDefaults` / `setupEntryEnabled` 偏好。
 - ✅ **M2 已实现**：服务端 `src/tool-library.ts`、`src/tool-policy.ts`，`roundtable_tool_call` / `roundtable_tool_save` 工具与 tools.* RPC；客户端 `src/client/ToolLibrarySettings.tsx` + 会议卡工具选择/逐专家覆盖；`toolDefaults` 偏好；`docs/TOOL-ADAPTER-SPEC.md`。
 - ✅ **M3 已实现**：`meetingDefaults.directionGate` 默认开、单场 `Meeting.advanced.directionGate` 可覆盖（M1 已预置）；`roundtable_request_decision` 新增可选 `scope`（`direction` 默认 / `review`）并记录到 `MeetingDecision.scope`；单场关闭时硬拒方向类且不写待处理决策/不弹卡，`scope=review` 强制人工审批照常放行；主持人 usage 与工具说明补齐关键方向边界。旧会议缺失 `advanced` 仍按开启处理；测试 `test/m3-decision-gate.test.mjs`。
-- ⏳ **后续里程碑**：服务端 `src/prompt-assets.ts`、`src/routing-preferences.ts`、`src/kb-read.ts`、`src/kb-index.ts`；客户端 `PromptSettings.tsx`；官方提示词资源 `prompts/official/manifest.json` + `prompts/official/*.md`（需加入 `package.json.files`）。
+- ✅ **M4 已实现**：官方/用户双文件夹（`prompts/official/manifest.json` + `*.md`，用户目录 `<DSH_HOME>/roundtable/prompts/user/`），首次修改自动生成用户副本、恢复初始/删除、自定义片段；`promptDefaults` 偏好与 `meetingDefaults.prompts` 同步；会议创建时冻结 `Meeting.promptSnapshot`（片段正文 + 回答格式/红队风格正文）；角色/任务、协作、证据输出等柔性规则由官方默认片段承载，硬基线不可取消；`PromptSettings` 选择器/预览、会议卡本场选择与逐专家覆盖；回答格式标准/精简/证据加强/自定义；红队默认客观、情绪化有自定义提醒且只在 redteam 生效；`roundtable/prompts.list/preview/save/restore/delete`；测试 `test/m4-prompt-assets.test.mjs`。
+- ⏳ **后续里程碑**：M5 服务端 `src/routing-preferences.ts`（及路由 UI）；M6 服务端 `src/kb-read.ts`、`src/kb-index.ts`（及 KB 限额/索引 UI）；M7 的 README/HANDOVER/发布文档与版本号。
 
 ---
 
@@ -126,14 +128,14 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 - 存储：`<DSH_HOME>/roundtable/preferences.json`；`dshHomeDir()` 读 `$DSH_HOME` 或 `~/.dsh`。本机实际 `DSH_HOME=F:\AI\.DSH\home`。
 - 写：`normalizePreferences(layer, base)` 逐字段净化，新增字段必须同时加进接口、`defaultPreferences`、`normalizePreferences`（以及必要的 sanitize）。
 - 客户端设置页走 RPC `roundtable/prefs.get` / `prefs.set`。
-- 当前已有字段包括：`defaultMode`、`maxRounds`、`maxTokens`、`showAllMeetings`、`expertMaxTokens`、`expertMaxOpinions`、`feedbackEnabled`、`skillDelivery`、`hiddenPanels`、`legendHidden`、`sidebarEntryEnabled`、`conversationTabEnabled`、`setupEntryEnabled`、`meetingDefaults`、`toolDefaults`、`rolePresets`、`squads`。
-- v2 后续里程碑还要新增：`routingPreferences`、`promptDefaults` 等，详见 v2 §3.1；`meetingDefaults`（M1，其中 `directionGate` 在 M3 接入实际拦截）与 `toolDefaults`（M2）已落地。
+- 当前已有字段包括：`defaultMode`、`maxRounds`、`maxTokens`、`showAllMeetings`、`expertMaxTokens`、`expertMaxOpinions`、`feedbackEnabled`、`skillDelivery`、`hiddenPanels`、`legendHidden`、`sidebarEntryEnabled`、`conversationTabEnabled`、`setupEntryEnabled`、`meetingDefaults`、`toolDefaults`、`promptDefaults`、`rolePresets`、`squads`。
+- v2 后续里程碑还要新增：`routingPreferences` 等，详见 v2 §3.1；`meetingDefaults`（M1，其中 `directionGate` 在 M3 接入实际拦截）与 `toolDefaults`（M2）、`promptDefaults`（M4，与 `meetingDefaults.prompts` 同步，会议卡保存默认时不会丢掉逐专家覆盖）已落地。
 
 ### 3.5 会议状态 `src/state.ts` / `src/types.ts`
 
 - 状态根：`<工作区>\.roundtable\<meetingId>\`（`stateDir` 默认 `.roundtable`）。
 - 文件：`meeting.json`（核心记录）、`transcript.jsonl`（追加发言）、`claims.jsonl`（账本）、`review.json`（评审）、`kb-digest.json`、`user-actions.jsonl`、`export*.md`。
-- `CURRENT_MEETING_SCHEMA_VERSION` 当前是 **3**（M1 已升，2→3 恒等迁移）；`normalizeMeeting()` 读取时迁移；改数据形状要递增版本 + 加迁移 + 测试。M3 只新增可选的 `MeetingDecision.scope`（旧记录缺失按 `direction`，不补写业务字段；非法值读时清理），未再升 schema。
+- `CURRENT_MEETING_SCHEMA_VERSION` 当前是 **3**（M1 已升，2→3 恒等迁移）；`normalizeMeeting()` 读取时迁移；改数据形状要递增版本 + 加迁移 + 测试。M3 只新增可选的 `MeetingDecision.scope`（旧记录缺失按 `direction`，不补写业务字段；非法值读时清理）；M4 填充已有的可选 `Meeting.promptSnapshot`（启用标志、模式、片段正文快照、回答格式/红队风格正文与合成预览），未再升 schema，旧会议缺失仍走旧 persona 路径。
 - 会议读写/锁在 `src/state.ts`；账本/claims 读写也在 `src/state.ts`。
 
 ### 3.6 RPC
@@ -142,6 +144,7 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 - **每个端点必须在 `src/rpc-endpoints.ts` 的 `ENDPOINTS` 声明**；未声明会被拒绝。声明表还做审计（全局端点不能 requireActive 等）。新增端点必须登记并补测试。
 - 客户端调用走 `src/client/wire.ts` 的 `callRpc` / `RpcEnvelope`。
 - 路由注册在 `src/index.ts`（0.4 用 connection.fetch，旧版本 fallback）；服务热替换时 disposer 逻辑别破坏。
+- M4 提示词资产端点：`roundtable/prompts.list`、`prompts.preview`、`prompts.save`、`prompts.restore`、`prompts.delete`，均登记为 global（不需要会议闸门）；写入只落用户提示词目录，官方目录只读。
 
 ### 3.7 提示词三层（改 AI 行为前必读）
 
@@ -154,7 +157,7 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 
 硬规矩：同一条约束只写一处；`expertPrompt` 只能放宽专长，不能放宽总纲红线/拍板边界；不要为了新功能把大段说明塞进主持人 usage 段。
 
-v2 提示词自定义系统（待做）：官方/用户双文件夹、片段选择、合成预览、会议创建时冻结、格式片段；不可开放的硬基线和红队只读规则保留在 `prompt.ts`/`charter.ts`。
+M4 提示词自定义系统（已完成）：官方/用户双文件夹（`src/prompt-assets.ts`）、片段选择/合成预览（`src/prompt-compose.ts`、`PromptSettings.tsx`）、会议创建时冻结 `Meeting.promptSnapshot`、回答格式与红队风格；不可取消的协议基线和红队只读规则仍保留在 `prompt.ts`/`charter.ts`。旧会议缺失 `promptSnapshot` 时继续走旧 `nodePersona` 路径。
 
 ### 3.8 `src/members.ts`（专家子代理）
 
@@ -170,8 +173,9 @@ v2 提示词自定义系统（待做）：官方/用户双文件夹、片段选�
 
 - `DSH_HOME`：`F:\AI\.DSH\home`
 - 偏好：`F:\AI\.DSH\home\roundtable\preferences.json`
-- 未来的用户提示词：`F:\AI\.DSH\home\roundtable\prompts\user\`（v2 新增）
-- 未来的用户工具：`F:\AI\.DSH\home\roundtable\tools\`（v2 新增）
+- 用户提示词（M4 已落地）：`F:\AI\.DSH\home\roundtable\prompts\user\`（`manifest.json` + 片段 `*.md`；修改官方片段时自动生成用户副本）
+- 官方提示词（只读）：源码/插件包内 `prompts/official/manifest.json` + `*.md`（M4；已加入 `package.json.files`）
+- 用户工具（M2 已落地）：`F:\AI\.DSH\home\roundtable\tools\`
 - Profile：`F:\AI\.DSH\home\profiles\web`；插件 junction 在 `node_modules\@y9931666\dsh-plugin-roundtable`
 - 会议：`F:\AI\DSH\1changyong\.roundtable\<meetingId>\`（工作区级）
 - 注意：工作区里的会议是用户真实数据，**不要为了测试去改写/删除真实会议**；用测试临时目录或新建独立测试数据。
@@ -199,7 +203,7 @@ node scripts/verify-package.mjs --strict
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
 - 客户端改动：构建后刷新页面；宿主半体（`inject`/事件/RPC 通道/script）改动需要重启 DSH。
-- 当前基线：323/323 测试通过（含 rc.21 M1/M2/M3 新增测试）。
+- 当前基线：329/329 测试通过（含 rc.21 M1/M2/M3/M4 新增测试）。
 - 本机 `DSH_HOME`/profile 可能在别处，先读 `package.json` / `src/version.ts`，别信旧文档里的路径。
 
 ---
@@ -221,7 +225,7 @@ node scripts/verify-package.mjs --strict
 
 ## 7. 当前升级任务（rc.21）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1、M2、M3 已完成；M3 已本地验证（双端 typecheck、323 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M4 提示词系统 + 红队风格开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
+> **进度更新（2027-01-01）**：M1、M2、M3、M4 已完成；M4 已本地验证（双端 typecheck、329 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M5 路由偏好开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
 
 - **权威计划**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。

@@ -15,6 +15,7 @@
  */
 
 import type { Meeting, MeetingNode, SkillDelivery } from './types.ts'
+import { composeNodePromptAddon } from './prompt-compose.ts'
 
 /** 任务信封（主持人 → 专家）：固定四段，可机械转发，不粘贴全文。 */
 export const TASK_ENVELOPE
@@ -122,6 +123,21 @@ export function nodePersona(
     : ''
   const focus = expertFocusSection(node)
   const tools = (skill.toolsPrompt ?? '').trim()
+  const promptAddon = composeNodePromptAddon(meeting.promptSnapshot, node.key)
+  if (meeting.promptSnapshot?.enabled === true) {
+    // 启用自定义片段后，角色/任务/协作/输出等柔性规则由本场冻结片段提供；
+    // 这里只保留不可取消的身份、信封、不编造、不替人拍板与节点权限基线。
+    return `${meeting.charter}
+
+你是会议"${meeting.name}"中的专家节点 ${node.key}${node.role !== undefined && node.role !== '' ? `，角色：${node.role}` : ''}。
+
+不可取消的硬基线：
+1. 按总纲第三节的格式发言，并采用报告信封 ${REPORT_ENVELOPE}：结论 ≤3 条，其余内容一律省略（[核心产出] 即网关抓取的段落）。
+2. 不编造不存在的 API、数据或事实；不替用户拍板；你是专家不是主持人：不创建/移除节点、不修改连线、不发起人类决策、不结束会议。
+3. 红队模式下只攻击方案、不辩护、不提出替代方案。
+${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}
+${focus === '' ? '' : `${focus}\n`}${modeRule}${promptAddon}${opinionRule === '' ? '' : `\n\n回答限制：${opinionRule}`}`
+  }
   return `${meeting.charter}
 
 你是会议"${meeting.name}"中的专家节点 ${node.key}${node.role !== undefined && node.role !== '' ? `，角色：${node.role}` : ''}。
@@ -132,7 +148,7 @@ export function nodePersona(
 3. 主持人转来的引用不足以判断时，自己读 ${stateDir}/${meeting.id}/transcript.jsonl 取原文（只读，严禁直接修改；一切状态变更走 roundtable_* 工具）。重要结论写 [证据]（文件:行号 / 可复现步骤 / 论证链）、[假设]、[反证]；没有证据就说没有。你的思考过程自述不等于证据。
 4. 你是专家不是主持人：不创建/移除节点、不修改连线、不发起人类决策、不结束会议。
 ${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}
-${focus === '' ? '' : `${focus}\n`}${modeRule}
+${focus === '' ? '' : `${focus}\n`}${modeRule}${promptAddon}
 
 回答限制（省 token，务必遵守）：
 - 只回答与议题直接相关的内容；无关问题直接说明"与议题无关"。

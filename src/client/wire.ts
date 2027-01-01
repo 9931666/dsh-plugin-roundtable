@@ -231,6 +231,7 @@ export interface WireAdvancedSettings {
   prompts?: {
     enabled: boolean
     answerFormat?: string
+    customAnswerFormat?: string
     fragmentIds?: string[]
     charterFragmentIds?: string[]
     perExpert?: Record<string, string[]>
@@ -260,11 +261,43 @@ export interface WireMeetingDefaults {
   tools: { enabled: boolean; selectedIds: string[] }
   directionGate: boolean
   kbGuard: { enabled: boolean; smallFileBytes: number; defaultLimit: number; trustedFolders: string[] }
-  prompts: { enabled: boolean; answerFormat?: string; fragmentIds?: string[]; charterFragmentIds?: string[] }
+  prompts: {
+    enabled: boolean
+    answerFormat?: string
+    customAnswerFormat?: string
+    fragmentIds?: string[]
+    charterFragmentIds?: string[]
+  }
   routing: { enabled: boolean }
   redteamStyle: 'objective' | 'emotional'
   kbReminder: boolean
   feedbackEnabled: boolean
+}
+
+/** M4：全局提示词默认选择（与 host `PromptDefaults` 同形）。 */
+export interface WirePromptDefaults {
+  answerFormat: 'standard' | 'concise' | 'evidence' | 'custom'
+  customAnswerFormat?: string
+  fragmentIds?: string[]
+  charterFragmentIds?: string[]
+  redteamStyle: 'objective' | 'emotional'
+  perExpert?: Record<string, string[]>
+}
+
+/** M4：提示词片段（官方/用户，含正文）。 */
+export interface WirePromptFragment {
+  id: string
+  name: string
+  description: string
+  category: 'persona' | 'charter' | 'redteam'
+  defaultOn: boolean
+  locked: boolean
+  appliesTo: string
+  order: number
+  file: string
+  source: 'official' | 'user'
+  text: string
+  hasUserCopy?: boolean
 }
 
 export interface WirePlanSkill {
@@ -436,6 +469,8 @@ export interface RoundTablePrefs {
   meetingDefaults?: WireMeetingDefaults
   /** M2：工具库“默认带入会议”的工具 id 集合。 */
   toolDefaults?: string[]
+  /** M4：提示词片段/回答格式/红队风格默认选择。 */
+  promptDefaults?: WirePromptDefaults
   /** B3：用户自建角色预设（全局；不预置内置角色）。 */
   rolePresets: WireRolePreset[]
   /** B3+：用户自建阵容预设（全局；不预置内置阵容）。 */

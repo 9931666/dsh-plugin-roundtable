@@ -10,6 +10,7 @@
  */
 
 import type { Meeting } from './types.ts'
+import { composeCharterSupplement, composeRedteamStyleLine, redteamStyleGuidance } from './prompt-compose.ts'
 
 /** Build the charter text for one meeting's current roster and edges. */
 export function buildCharter(meeting: Meeting): string {
@@ -24,6 +25,12 @@ export function buildCharter(meeting: Meeting): string {
     .join('、')
   // 只保留**专家需要遵守**的红队约束；主持人的操作步骤（start/collect/finish_review
   // 怎么调、用户怎么点「支持」）属于 usage 与工具 description，不该进专家 persona。
+  const style = meeting.promptSnapshot?.redteamStyle ?? meeting.advanced?.redteamStyle ?? 'objective'
+  const styleText = meeting.mode === 'redteam'
+    ? (composeRedteamStyleLine(meeting.promptSnapshot) || (redteamStyleGuidance(style).trim() === ''
+      ? ''
+      : `- ${redteamStyleGuidance(style).trim()}`))
+    : ''
   const redteamRules = meeting.mode === 'redteam'
     ? [
         '',
@@ -32,8 +39,10 @@ export function buildCharter(meeting: Meeting): string {
         '- 每条观点只聚焦一个缺陷（1~3 条）；如无缺陷可明确说明"暂无"。',
         '- 证据分级：代码/bug 类缺陷附可复现步骤（"可复现：1. …"）；设计类缺陷附论证链（"论证：因为…所以…"），不得为设计类缺陷编造伪复现步骤。',
         '- 闭环复审只核对上一轮已认定的缺陷是否被修复，禁止引入全新打分项。',
+        ...(styleText === '' ? [] : [styleText]),
       ]
     : []
+  const supplement = composeCharterSupplement(meeting.promptSnapshot)
   return [
     '《全局协作总纲》',
     '',
@@ -56,6 +65,7 @@ export function buildCharter(meeting: Meeting): string {
     '- 遇到分歧或无法独自决定的事项，建议主持人触发 [需人类决策]，严禁自行替用户拍板。',
     '- 严禁编造不存在的 API、数据或事实；不确定时明确说明。',
     '- 超预算（轮数/Token）时会议自动闭麦。',
+    ...(supplement === '' ? [] : ['', supplement]),
     ...redteamRules,
   ].join('\n')
 }

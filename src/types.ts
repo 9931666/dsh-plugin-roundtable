@@ -237,6 +237,8 @@ export interface MeetingAdvancedSettings {
   prompts?: {
     enabled: boolean
     answerFormat?: string
+    /** answerFormat = custom 时的用户补充正文。 */
+    customAnswerFormat?: string
     fragmentIds?: string[]
     charterFragmentIds?: string[]
     /** 逐专家覆盖的片段选择。 */
@@ -252,13 +254,36 @@ export interface MeetingAdvancedSettings {
   feedbackEnabled?: boolean
 }
 
+/** 提示词片段在本场会议里的冻结副本（M4）。 */
+export interface PromptSnapshotFragment {
+  id: string
+  name: string
+  description?: string
+  category: 'persona' | 'charter' | 'redteam'
+  appliesTo?: string
+  defaultOn?: boolean
+  order?: number
+  text: string
+}
+
 /** schema v3：会议创建时冻结的提示词选择与合成文本（M4 填充）。 */
 export interface PromptSnapshot {
+  /** 是否启用了自定义提示词方案；缺省（旧快照）= 未启用。 */
+  enabled?: boolean
+  /** 会议模式：决定 redteam 片段是否生效。 */
+  mode?: MeetingMode
   answerFormat?: string
+  customAnswerFormat?: string
+  /** 冻结后的回答格式正文（标准格式为空）。 */
+  answerFormatText?: string
   fragmentIds?: string[]
   charterFragmentIds?: string[]
   redteamStyle?: 'objective' | 'emotional'
+  /** 冻结后的红队风格正文（客观陈述为空）。 */
+  redteamStyleText?: string
   perExpert?: Record<string, string[]>
+  /** 本场可能用到的片段正文；会议创建后改提示词库不影响它。 */
+  fragments?: PromptSnapshotFragment[]
   /** 合成后的完整提示词（不可取消的硬基线始终包含在内）。 */
   text: string
   frozenAt: number

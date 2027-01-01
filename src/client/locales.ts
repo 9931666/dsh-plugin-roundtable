@@ -429,6 +429,74 @@ export type RoundTableKey =
   | 'toolsOpen'
   | 'toolsQuickHint'
   | 'toolsClose'
+  | 'promptsTitle'
+  | 'promptsHint'
+  | 'promptsAnswerFormat'
+  | 'promptsFormatStandard'
+  | 'promptsFormatConcise'
+  | 'promptsFormatEvidence'
+  | 'promptsFormatCustom'
+  | 'promptsCustomFormat'
+  | 'promptsCustomFormatPlaceholder'
+  | 'promptsTarget'
+  | 'promptsTargetShared'
+  | 'promptsTargetExpert'
+  | 'promptsTargetHint'
+  | 'promptsExpertKeyPlaceholder'
+  | 'promptsInheritShared'
+  | 'promptsOwnOverride'
+  | 'promptsFragments'
+  | 'promptsFragmentsHint'
+  | 'promptsNew'
+  | 'promptsLoading'
+  | 'promptsSelectHint'
+  | 'promptsName'
+  | 'promptsCategory'
+  | 'promptsDescription'
+  | 'promptsAppliesTo'
+  | 'promptsAppliesToPlaceholder'
+  | 'promptsOrder'
+  | 'promptsDefaultOn'
+  | 'promptsBody'
+  | 'promptsEditorNew'
+  | 'promptsEditorEdit'
+  | 'promptsOfficialReadonlyHint'
+  | 'promptsSave'
+  | 'promptsSaving'
+  | 'promptsSaved'
+  | 'promptsSaveFailed'
+  | 'promptsCancel'
+  | 'promptsNameRequired'
+  | 'promptsBodyRequired'
+  | 'promptsEdit'
+  | 'promptsDelete'
+  | 'promptsDeleteConfirm'
+  | 'promptsDeleted'
+  | 'promptsDeleteFailed'
+  | 'promptsRestore'
+  | 'promptsRestored'
+  | 'promptsRestoreFailed'
+  | 'promptsLoadFailed'
+  | 'promptsUser'
+  | 'promptsOfficial'
+  | 'promptsOverride'
+  | 'promptsRedteamStyle'
+  | 'promptsRedteamStyleHint'
+  | 'promptsRedteamObjective'
+  | 'promptsRedteamEmotional'
+  | 'promptsRedteamEmotionalReminder'
+  | 'promptsPreview'
+  | 'promptsPreviewHint'
+  | 'promptsPreviewModeNormal'
+  | 'promptsPreviewModeRedteam'
+  | 'promptsSelectionsSaveHint'
+  | 'promptsPreviewFailed'
+  | 'promptsCategoryPersona'
+  | 'promptsCategoryCharter'
+  | 'promptsCategoryRedteam'
+  | 'setupPerExpertPrompts'
+  | 'setupInheritSharedPrompts'
+  | 'setupExpertPromptOverride'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -746,7 +814,7 @@ export const zh: Record<RoundTableKey, string> = {
   setupAdvancedDirectionGateHint: '关闭后，方向类请示会被拒绝，主持人需在目标与预算内自行推进；强制人工审批不受影响。',
   setupAdvancedPrompts: '提示词片段与回答格式',
   setupAdvancedPromptsHint: '自定义专家/红队提示词片段与回答格式；安全红线基线不可取消。',
-  setupPromptsConfigLater: '提示词选择器将在提示词模块中提供。',
+  setupPromptsConfigLater: '可在「主要设置 → 专家提示词与回答格式」管理片段库；本场可直接勾选片段与格式。',
   setupPromptSummaryDefault: '官方默认片段 + 标准回答格式',
   setupPromptSummaryCustom: '{format} · 已选 {fragments} 个片段',
   setupAdvancedRouting: '路由偏好',
@@ -863,6 +931,74 @@ export const zh: Record<RoundTableKey, string> = {
   toolsOpen: '打开工具库',
   toolsQuickHint: '配置自定义工具；首次调用/高风险调用会请求确认。',
   toolsClose: '关闭工具库',
+  promptsTitle: '专家提示词与回答格式',
+  promptsHint: '官方片段只读；首次修改会自动生成你的用户副本，可随时一键恢复初始。不可取消的协议基线始终保留。',
+  promptsAnswerFormat: '回答格式',
+  promptsFormatStandard: '标准',
+  promptsFormatConcise: '精简',
+  promptsFormatEvidence: '证据加强',
+  promptsFormatCustom: '自定义',
+  promptsCustomFormat: '自定义回答格式补充',
+  promptsCustomFormatPlaceholder: '例如：先给一句结论，再按风险/成本/改动量三点列出依据；仍须保留报告信封与 [核心产出]。',
+  promptsTarget: '适用对象',
+  promptsTargetShared: '共用（所有专家）',
+  promptsTargetExpert: '指定专家',
+  promptsTargetHint: '选“指定专家”可给某位专家单独勾选片段；留空或点“继承公共片段”则沿用共用选择。',
+  promptsExpertKeyPlaceholder: '专家 key，如 reviewer',
+  promptsInheritShared: '继承公共片段',
+  promptsOwnOverride: '已单独覆盖',
+  promptsFragments: '提示词片段',
+  promptsFragmentsHint: '左侧小圆圈点选本场启用的片段，右侧查看说明与正文。红队片段只在红队模式生效；会议总纲片段只作用于总纲。',
+  promptsNew: '新建片段',
+  promptsLoading: '正在读取提示词库…',
+  promptsSelectHint: '选择左侧片段查看说明与正文；或点“新建片段”。',
+  promptsName: '名称',
+  promptsCategory: '类别',
+  promptsDescription: '说明',
+  promptsAppliesTo: '适用范围',
+  promptsAppliesToPlaceholder: 'all / redteam / 专家 key',
+  promptsOrder: '排序',
+  promptsDefaultOn: '默认启用',
+  promptsBody: '正文（Markdown）',
+  promptsEditorNew: '新建提示词片段',
+  promptsEditorEdit: '编辑提示词片段',
+  promptsOfficialReadonlyHint: '官方文件不会被改写；保存官方片段的修改时会自动创建用户副本。',
+  promptsSave: '保存片段',
+  promptsSaving: '正在保存…',
+  promptsSaved: '片段已保存',
+  promptsSaveFailed: '保存片段失败',
+  promptsCancel: '取消',
+  promptsNameRequired: '请填写片段名称。',
+  promptsBodyRequired: '请填写片段正文。',
+  promptsEdit: '编辑',
+  promptsDelete: '删除',
+  promptsDeleteConfirm: '确认删除',
+  promptsDeleted: '片段已删除',
+  promptsDeleteFailed: '删除片段失败',
+  promptsRestore: '恢复初始',
+  promptsRestored: '已恢复官方初始版本',
+  promptsRestoreFailed: '恢复初始失败',
+  promptsLoadFailed: '读取提示词库失败',
+  promptsUser: '用户',
+  promptsOfficial: '官方',
+  promptsOverride: '用户副本',
+  promptsRedteamStyle: '红队评审风格',
+  promptsRedteamStyleHint: '只在针锋相对（redteam）模式生效；默认客观陈述。',
+  promptsRedteamObjective: '客观陈述',
+  promptsRedteamEmotional: '情绪化',
+  promptsRedteamEmotionalReminder: '可在自定义提示词中补充你希望的情绪表达；仍不得人身攻击或编造。',
+  promptsPreview: '合成预览',
+  promptsPreviewHint: '按固定顺序展示本场生效内容：协议基线 → 公共片段 → 专家专属片段 → 总纲片段 → 回答格式 → 红队风格。',
+  promptsPreviewModeNormal: '普通会议',
+  promptsPreviewModeRedteam: '红队会议',
+  promptsSelectionsSaveHint: '片段勾选、回答格式与红队风格改动需点击页面底部“保存”生效；片段正文的创建/编辑/恢复会立即落盘。',
+  promptsPreviewFailed: '生成合成预览失败',
+  promptsCategoryPersona: '专家 persona',
+  promptsCategoryCharter: '会议总纲',
+  promptsCategoryRedteam: '红队',
+  setupPerExpertPrompts: '逐专家提示词覆盖',
+  setupInheritSharedPrompts: '继承共用提示词',
+  setupExpertPromptOverride: '覆盖本场选择',
 }
 
 export const en: Record<RoundTableKey, string> = {
@@ -1174,7 +1310,7 @@ export const en: Record<RoundTableKey, string> = {
   setupAdvancedDirectionGateHint: 'When off, direction questions are refused and the captain proceeds within the goal and budget; mandatory human approvals are unaffected.',
   setupAdvancedPrompts: 'Prompt fragments & answer format',
   setupAdvancedPromptsHint: 'Customize expert/red-team prompt fragments and answer format; safety baselines cannot be disabled.',
-  setupPromptsConfigLater: 'The prompt picker is provided by the prompt module.',
+  setupPromptsConfigLater: 'Manage the library under Settings → Expert prompts & answer format; this meeting can pick fragments and format directly.',
   setupPromptSummaryDefault: 'Official default fragments + standard answer format',
   setupPromptSummaryCustom: '{format} · {fragments} fragments selected',
   setupAdvancedRouting: 'Routing preferences',
@@ -1291,4 +1427,72 @@ export const en: Record<RoundTableKey, string> = {
   toolsOpen: 'Open tool library',
   toolsQuickHint: 'Configure custom tools; first/high-risk calls ask for approval.',
   toolsClose: 'Close tool library',
+  promptsTitle: 'Expert prompts & answer format',
+  promptsHint: 'Official fragments are read-only; your first edit creates a user copy that can be restored at any time. The non-removable protocol baseline is always kept.',
+  promptsAnswerFormat: 'Answer format',
+  promptsFormatStandard: 'Standard',
+  promptsFormatConcise: 'Concise',
+  promptsFormatEvidence: 'Evidence-heavy',
+  promptsFormatCustom: 'Custom',
+  promptsCustomFormat: 'Custom answer-format guidance',
+  promptsCustomFormatPlaceholder: 'e.g. give a one-line verdict, then risk/cost/diff; keep the report envelope and [核心产出].',
+  promptsTarget: 'Applies to',
+  promptsTargetShared: 'Shared (all experts)',
+  promptsTargetExpert: 'Specific expert',
+  promptsTargetHint: 'Choose a specific expert to select fragments just for them; clear it or click "Inherit shared fragments" to use the shared set.',
+  promptsExpertKeyPlaceholder: 'Expert key, e.g. reviewer',
+  promptsInheritShared: 'Inherit shared fragments',
+  promptsOwnOverride: 'Custom override',
+  promptsFragments: 'Prompt fragments',
+  promptsFragmentsHint: 'Tick fragments on the left; read the description and text on the right. Red-team fragments apply only in redteam mode; charter fragments apply to the charter.',
+  promptsNew: 'New fragment',
+  promptsLoading: 'Loading prompt library…',
+  promptsSelectHint: 'Select a fragment to read it, or click "New fragment".',
+  promptsName: 'Name',
+  promptsCategory: 'Category',
+  promptsDescription: 'Description',
+  promptsAppliesTo: 'Scope',
+  promptsAppliesToPlaceholder: 'all / redteam / expert key',
+  promptsOrder: 'Order',
+  promptsDefaultOn: 'Enabled by default',
+  promptsBody: 'Body (Markdown)',
+  promptsEditorNew: 'New prompt fragment',
+  promptsEditorEdit: 'Edit prompt fragment',
+  promptsOfficialReadonlyHint: 'Official files are never rewritten; saving an edit creates your user copy.',
+  promptsSave: 'Save fragment',
+  promptsSaving: 'Saving…',
+  promptsSaved: 'Fragment saved',
+  promptsSaveFailed: 'Failed to save fragment',
+  promptsCancel: 'Cancel',
+  promptsNameRequired: 'Enter a fragment name.',
+  promptsBodyRequired: 'Enter the fragment body.',
+  promptsEdit: 'Edit',
+  promptsDelete: 'Delete',
+  promptsDeleteConfirm: 'Confirm delete',
+  promptsDeleted: 'Fragment deleted',
+  promptsDeleteFailed: 'Failed to delete fragment',
+  promptsRestore: 'Restore initial',
+  promptsRestored: 'Restored the official initial version',
+  promptsRestoreFailed: 'Failed to restore',
+  promptsLoadFailed: 'Failed to load the prompt library',
+  promptsUser: 'User',
+  promptsOfficial: 'Official',
+  promptsOverride: 'User copy',
+  promptsRedteamStyle: 'Red-team review style',
+  promptsRedteamStyleHint: 'Applies only in redteam mode; objective is the default.',
+  promptsRedteamObjective: 'Objective',
+  promptsRedteamEmotional: 'Emotional',
+  promptsRedteamEmotionalReminder: 'You can add the tone you want in a custom prompt; no personal attacks or fabrication.',
+  promptsPreview: 'Composed preview',
+  promptsPreviewHint: 'Fixed order: protocol baseline → shared fragments → expert-specific fragments → charter fragments → answer format → red-team style.',
+  promptsPreviewModeNormal: 'Normal meeting',
+  promptsPreviewModeRedteam: 'Red-team meeting',
+  promptsSelectionsSaveHint: 'Fragment ticks, answer format and red-team style are saved by the page-level Save button; creating/editing/restoring a fragment body is saved immediately.',
+  promptsPreviewFailed: 'Failed to compose preview',
+  promptsCategoryPersona: 'Expert persona',
+  promptsCategoryCharter: 'Meeting charter',
+  promptsCategoryRedteam: 'Red team',
+  setupPerExpertPrompts: 'Per-expert prompt overrides',
+  setupInheritSharedPrompts: 'Inherit shared prompts',
+  setupExpertPromptOverride: 'Override this meeting',
 }

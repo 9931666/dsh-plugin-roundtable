@@ -17,6 +17,7 @@ import type {
   WireDraftExpert,
   WireMeetingDraft,
   WirePendingPlan,
+  WirePromptFragment,
   WireToolDetail,
 } from './wire.ts'
 import { answerPlan, savePlanDefaults, updatePlanDraft, useSetupStore } from './setup-store.ts'
@@ -78,6 +79,7 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
   const [error, setError] = useState('')
   const [cancelArmed, setCancelArmed] = useState(false)
   const [toolList, setToolList] = useState<WireToolDetail[]>([])
+  const [promptList, setPromptList] = useState<WirePromptFragment[]>([])
 
   useEffect(() => {
     let alive = true
@@ -85,6 +87,17 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
       .then((result) => {
         if (!alive || !result.ok) return
         setToolList(Array.isArray(result.value?.tools) ? result.value.tools : [])
+      })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [rpc])
+
+  useEffect(() => {
+    let alive = true
+    void rpc<{ fragments?: WirePromptFragment[] }>('roundtable/prompts.list', {})
+      .then((result) => {
+        if (!alive || !result.ok) return
+        setPromptList(Array.isArray(result.value?.fragments) ? result.value.fragments : [])
       })
       .catch(() => undefined)
     return () => { alive = false }
@@ -112,7 +125,20 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
   const redteamStyle = advanced.redteamStyle === 'emotional' ? 'emotional' : 'objective'
   const kbGuard = advanced.kbGuard ?? { enabled: false, smallFileBytes: 1_048_576, defaultLimit: 5, trustedFolders: [] }
   const promptFormat = advanced.prompts?.answerFormat ?? 'standard'
-  const promptFragments = advanced.prompts?.fragmentIds ?? []
+  const promptDefaultIds = useMemo(
+    () => promptList
+      .filter((fragment) => fragment.defaultOn && (fragment.category === 'persona' || fragment.category === 'redteam'))
+      .map((fragment) => fragment.id),
+    [promptList],
+  )
+  const promptDefaultCharterIds = useMemo(
+    () => promptList.filter((fragment) => fragment.defaultOn && fragment.category === 'charter').map((fragment) => fragment.id),
+    [promptList],
+  )
+  const promptFragments = advanced.prompts?.fragmentIds ?? promptDefaultIds
+  const promptCharterFragments = advanced.prompts?.charterFragmentIds ?? promptDefaultCharterIds
+  const promptCatalog = promptList.filter((fragment) => fragment.category !== 'charter')
+  const promptCharterCatalog = promptList.filter((fragment) => fragment.category === 'charter')
 
   const nameOk = draft.name.trim() !== ''
   const goalOk = draft.goal.trim() !== ''
@@ -166,6 +192,43 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
         ...next,
       },
     }))
+  }
+  const togglePromptFragment = (fragment: WirePromptFragment, checked: boolean): void => {
+    const current = fragment.category === 'charter' ? promptCharterFragments : promptFragments
+    const next = checked
+      ? [...current.filter((id) => id !== fragment.id), fragment.id]
+      : current.filter((id) => id !== fragment.id)
+    if (fragment.category === 'charter') setPrompts({ charterFragmentIds: next })
+    else setPrompts({ fragmentIds: next })
+  }
+  const setExpertPromptOverride = (expertKey: string, enabled: boolean): void => {
+    patchAdvanced((previous) => {
+      const perExpert = { ...(previous.prompts?.perExpert ?? {}) }
+      if (enabled) perExpert[expertKey] = [...(previous.prompts?.fragmentIds ?? promptDefaultIds)]
+      else delete perExpert[expertKey]
+      return {
+        ...previous,
+        prompts: {
+          enabled: previous.prompts?.enabled ?? false,
+          ...previous.prompts,
+          perExpert,
+        },
+      }
+    })
+  }
+  const toggleExpertPrompt = (expertKey: string, id: string, checked: boolean): void => {
+    patchAdvanced((previous) => {
+      const current = previous.prompts?.perExpert?.[expertKey] ?? previous.prompts?.fragmentIds ?? promptDefaultIds
+      const next = checked ? [...current.filter((entry) => entry !== id), id] : current.filter((entry) => entry !== id)
+      return {
+        ...previous,
+        prompts: {
+          enabled: previous.prompts?.enabled ?? false,
+          ...previous.prompts,
+          perExpert: { ...(previous.prompts?.perExpert ?? {}), [expertKey]: next },
+        },
+      }
+    })
   }
 
   const skillOptions = useMemo(() => {
@@ -604,6 +667,115 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
                   {' · '}
                   {t('setupPromptsConfigLater')}
                 </div>
+                {promptsEnabled ? (
+                  <>
+                    <label className={styles.field}>
+                      <span className={styles.inlineField}>{t('promptsAnswerFormat')}</span>
+                      <select
+                        className={styles.select}
+                        value={promptFormat}
+                        disabled={readOnly}
+                        onChange={(event) => setPrompts({ answerFormat: event.target.value })}
+                      >
+                        <option value="standard">{t('promptsFormatStandard')}</option>
+                        <option value="concise">{t('promptsFormatConcise')}</option>
+                        <option value="evidence">{t('promptsFormatEvidence')}</option>
+                        <option value="custom">{t('promptsFormatCustom')}</option>
+                      </select>
+                    </label>
+                    {promptFormat === 'custom' ? (
+                      <input
+                        className={styles.input}
+                        value={advanced.prompts?.customAnswerFormat ?? ''}
+                        disabled={readOnly}
+                        placeholder={t('promptsCustomFormatPlaceholder')}
+                        onChange={(event) => setPrompts({ customAnswerFormat: event.target.value })}
+                      />
+                    ) : null}
+                    <div className={styles.miniHint}>{t('promptsFragmentsHint')}</div>
+                    {promptCatalog.length === 0 && promptCharterCatalog.length === 0 ? (
+                      <div className={styles.miniHint}>{t('promptsLoadFailed')}</div>
+                    ) : (
+                      <>
+                        <div className={styles.toolPickList}>
+                          {promptCatalog.map((fragment) => (
+                            <label key={fragment.id} className={styles.toolPickRow}>
+                              <input
+                                type="checkbox"
+                                checked={promptFragments.includes(fragment.id)}
+                                disabled={readOnly || fragment.locked || (fragment.appliesTo === 'redteam' && draft.mode !== 'redteam')}
+                                onChange={(event) => togglePromptFragment(fragment, event.target.checked)}
+                              />
+                              <span className={styles.toolPickName}>{fragment.name}
+                                <code>{fragment.category === 'redteam' ? t('promptsCategoryRedteam') : t('promptsCategoryPersona')}</code>
+                              </span>
+                              <span className={styles.toolPickDesc}>{fragment.description}</span>
+                            </label>
+                          ))}
+                        </div>
+                        {promptCharterCatalog.length > 0 ? (
+                          <>
+                            <div className={styles.miniHint}>{t('promptsCategoryCharter')}</div>
+                            <div className={styles.toolPickList}>
+                              {promptCharterCatalog.map((fragment) => (
+                                <label key={fragment.id} className={styles.toolPickRow}>
+                                  <input
+                                    type="checkbox"
+                                    checked={promptCharterFragments.includes(fragment.id)}
+                                    disabled={readOnly || fragment.locked}
+                                    onChange={(event) => togglePromptFragment(fragment, event.target.checked)}
+                                  />
+                                  <span className={styles.toolPickName}>{fragment.name}</span>
+                                  <span className={styles.toolPickDesc}>{fragment.description}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </>
+                        ) : null}
+                      </>
+                    )}
+                    {draft.experts.length > 0 && promptCatalog.length > 0 ? (
+                      <details className={styles.perExpert}>
+                        <summary>{t('setupPerExpertPrompts')}</summary>
+                        {draft.experts.map((expert) => {
+                          const override = advanced.prompts?.perExpert?.[expert.key]
+                          const custom = override !== undefined
+                          const selectedForExpert = custom ? (override ?? []) : promptFragments
+                          return (
+                            <div key={expert.key} className={styles.perExpertRow}>
+                              <label className={styles.switchRowSmall}>
+                                <input
+                                  type="checkbox"
+                                  checked={custom}
+                                  disabled={readOnly || !promptsEnabled}
+                                  onChange={(event) => setExpertPromptOverride(expert.key, event.target.checked)}
+                                />
+                                <code>{expert.key}</code>
+                              </label>
+                              {custom ? (
+                                <div className={styles.perExpertTools}>
+                                  {promptCatalog.map((fragment) => (
+                                    <label key={fragment.id} className={styles.perExpertToolOption}>
+                                      <input
+                                        type="checkbox"
+                                        checked={selectedForExpert.includes(fragment.id)}
+                                        disabled={readOnly || fragment.locked || (fragment.appliesTo === 'redteam' && draft.mode !== 'redteam')}
+                                        onChange={(event) => toggleExpertPrompt(expert.key, fragment.id, event.target.checked)}
+                                      />
+                                      <span>{fragment.name}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className={styles.miniHint}>{t('setupInheritSharedPrompts')}</span>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </details>
+                    ) : null}
+                  </>
+                ) : null}
               </OptionRow>
 
               <OptionRow

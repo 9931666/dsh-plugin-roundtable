@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "fragments": [
+    {
+      "id": "role-task-boundary",
+      "name": "角色与任务边界",
+      "description": "先确认角色与任务范围，只做本职内的工作，不举无关例子。",
+      "category": "persona",
+      "defaultOn": true,
+      "locked": false,
+      "appliesTo": "all",
+      "order": 5,
+      "file": "role-task-boundary.md"
+    },
+    {
+      "id": "conclusion-first",
+      "name": "结论先行",
+      "description": "每条关键结论先给一句话判断，再给支撑，减少铺陈。",
+      "category": "persona",
+      "defaultOn": true,
+      "locked": false,
+      "appliesTo": "all",
+      "order": 10,
+      "file": "conclusion-first.md"
+    },
+    {
+      "id": "collaboration-channel",
+      "name": "协作与通道",
+      "description": "默认用发言汇报，只有要求对方立即行动才定向唤醒；引用不足时取原文。",
+      "category": "persona",
+      "defaultOn": true,
+      "locked": false,
+      "appliesTo": "all",
+      "order": 15,
+      "file": "collaboration-channel.md"
+    },
+    {
+      "id": "actionable-advice",
+      "name": "可执行建议",
+      "description": "建议要写清触发条件、适用范围与验证方式。",
+      "category": "persona",
+      "defaultOn": false,
+      "locked": false,
+      "appliesTo": "all",
+      "order": 20,
+      "file": "actionable-advice.md"
+    },
+    {
+      "id": "evidence-output",
+      "name": "证据与输出",
+      "description": "关键结论写证据/假设/反证；不把思考自述当证据，语言简洁。",
+      "category": "persona",
+      "defaultOn": true,
+      "locked": false,
+      "appliesTo": "all",
+      "order": 25,
+      "file": "evidence-output.md"
+    },
+    {
+      "id": "redteam-self-check",
+      "name": "红队反方自检",
+      "description": "提出缺陷前先自查对象、证据与是否重复。",
+      "category": "redteam",
+      "defaultOn": true,
+      "locked": false,
+      "appliesTo": "redteam",
+      "order": 30,
+      "file": "redteam-self-check.md"
+    },
+    {
+      "id": "charter-glossary",
+      "name": "术语与索引",
+      "description": "项目专有名词首次出现时给一次简短定义。",
+      "category": "charter",
+      "defaultOn": false,
+      "locked": false,
+      "appliesTo": "all",
+      "order": 40,
+      "file": "charter-glossary.md"
+    }
+  ]
+}

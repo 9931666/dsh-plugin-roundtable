@@ -17,7 +17,7 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { Meeting, MeetingAdvancedSettings, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
+import type { Meeting, MeetingAdvancedSettings, MeetingClaim, MeetingDecision, MeetingEdge, MeetingNode, MeetingUtterance, PromptSnapshot, ReviewRecord, SkillDelivery, UserAction } from './types.ts'
 import { ACTIVE_NODE_STATUSES, AGGREGATOR_KEY, CAPTAIN_KEY } from './types.ts'
 import {
   adjudicateClaim,
@@ -71,6 +71,8 @@ import { kbHasIndex, type PlanDecision, type PlanSessionService } from './plan-s
 import { defaultMeetingDefaults, meetingDefaultsFromAdvanced, sanitizeAdvancedSettings } from './preferences.ts'
 import { appendToolCallAudit, sanitizeToolId, toolAvailableInWorkspace, type ToolLibrary, type ToolManifest } from './tool-library.ts'
 import { buildToolsPrompt, type ToolPolicyRegistry } from './tool-policy.ts'
+import type { PromptAssetService } from './prompt-assets.ts'
+import { buildPromptSnapshot, type PromptSelection } from './prompt-compose.ts'
 
 /** Resolved plugin config consumed by the tools. */
 export interface ToolsConfig {
@@ -102,6 +104,8 @@ export interface ToolsConfig {
   toolPolicy?: ToolPolicyRegistry
   /** rc.21 M2：工具库变更后刷新活跃会议策略（跨工作区）。 */
   refreshToolPolicies?: () => Promise<void>
+  /** rc.21 M4：提示词资产服务（读取官方/用户片段并冻结本场快照）。 */
+  promptAssets?: PromptAssetService
 }
 
 /** Resolved defaults for one meeting's settings card (R1). */
@@ -461,6 +465,23 @@ function plannedAdvanced(config: ToolsConfig, args: Record<string, unknown>): Me
   return sanitizeAdvancedSettings(args.advanced, meetingDefaultsFromAdvanced(base))
 }
 
+/** 从单场高级设置提取提示词选择（用于创建时冻结快照）。 */
+function promptSelectionOf(advanced: MeetingAdvancedSettings): PromptSelection {
+  return {
+    enabled: advanced.prompts?.enabled === true,
+    ...(advanced.prompts?.answerFormat === undefined ? {} : { answerFormat: advanced.prompts.answerFormat }),
+    ...(advanced.prompts?.customAnswerFormat === undefined
+      ? {}
+      : { customAnswerFormat: advanced.prompts.customAnswerFormat }),
+    ...(advanced.prompts?.fragmentIds === undefined ? {} : { fragmentIds: [...advanced.prompts.fragmentIds] }),
+    ...(advanced.prompts?.charterFragmentIds === undefined
+      ? {}
+      : { charterFragmentIds: [...advanced.prompts.charterFragmentIds] }),
+    ...(advanced.prompts?.perExpert === undefined ? {} : { perExpert: advanced.prompts.perExpert }),
+    ...(advanced.redteamStyle === undefined ? {} : { redteamStyle: advanced.redteamStyle }),
+  }
+}
+
 /** 渲染一张设置卡片的正文（放 `AskUserQuestionItem.detail`）。
  *  渲染规则集中在 plan.ts，这里只做"加上当前可选 skill 清单"的转接。 */
 function renderPlanCard(
@@ -705,6 +726,17 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const maxTokens = effective?.maxTokens ?? defaults.maxTokens
       const goal = effective?.goal ?? String(args.goal ?? '')
       const advanced = effective?.advanced ?? plannedAdvanced(config, args as Record<string, unknown>)
+      // M4：创建时冻结本场提示词选择与片段正文。读取发生在锁外（锁内不做 I/O
+      // 外呼）；之后改提示词库不会影响已开会议。
+      let promptSnapshot: PromptSnapshot
+      try {
+        const selection = promptSelectionOf(advanced)
+        promptSnapshot = config.promptAssets !== undefined
+          ? await config.promptAssets.freeze(selection, { mode })
+          : buildPromptSnapshot({ selection, fragments: [], mode })
+      } catch {
+        promptSnapshot = buildPromptSnapshot({ selection: promptSelectionOf(advanced), fragments: [], mode })
+      }
       const toolManifests = await config.toolLibrary?.listManifests() ?? []
       // 锁顺序（全仓唯一一处嵌套锁，见 withCaptainMeetingLock 的注释）：
       //   captain 锁 → meeting 锁。
@@ -754,6 +786,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
             ...(requestedSkills.length === 0 ? {} : { skills: requestedSkills }),
             skillDelivery,
             ...(advanced === undefined ? {} : { advanced }),
+            promptSnapshot,
             status: 'active',
             createdAt: now,
             updatedAt: now,

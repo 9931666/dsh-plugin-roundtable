@@ -216,6 +216,9 @@ export function advancedToMeetingDefaults(advanced: WireAdvancedSettings | undef
     prompts: {
       enabled: value.prompts?.enabled === true,
       ...(value.prompts?.answerFormat === undefined ? {} : { answerFormat: value.prompts.answerFormat }),
+      ...(value.prompts?.customAnswerFormat === undefined
+        ? {}
+        : { customAnswerFormat: value.prompts.customAnswerFormat }),
       ...(Array.isArray(value.prompts?.fragmentIds) ? { fragmentIds: [...value.prompts.fragmentIds] } : {}),
       ...(Array.isArray(value.prompts?.charterFragmentIds)
         ? { charterFragmentIds: [...value.prompts.charterFragmentIds] }
