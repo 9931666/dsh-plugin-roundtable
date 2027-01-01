@@ -12,7 +12,7 @@
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
 - **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**361/361 测试通过**；本地构建、compatibility 45/45、verify-package --strict 22/22、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）；面板内设置宽版铺满，UI 槽位注册加冲突隔离（占用时成对换后缀、单席位失败不拖垮 `apply`）。
-- **插件图标**：仓库根 `icon.png`（用户提供的六人围桌 + 拓扑图艺术稿，裁成 512×512 透明 PNG，约 158 KB，≤256 KiB 限制）；`package.json` 的 `icon`、`exports["./icon"]`、`files` 均已登记。**注意**：插件管理器在进程内缓存包元数据/图标，外部修改 `package.json`/图标后，页面上的「刷新」不会重读——需重启 DSH（或完成一次插件管理操作）后再刷新插件页；后续如需更清晰，可再换成 `viewBox="0 0 36 36"` 的纯矢量 SVG（非必须，DSH 也接受 PNG）。
+- **插件图标**：仓库根 `icon.svg`（用户定稿：**六个黑色圆球均匀围成一圈**，36×36 viewBox、透明底、纯矢量；球半径 4、圆心半径 11，六球等距）；`package.json` 的 `icon`、`exports["./icon"]`、`files` 均已登记。**注意**：插件管理器在进程内缓存包元数据/图标，外部修改 `package.json`/图标后，页面上的「刷新」不会重读——需重启 DSH（或完成一次插件管理操作）后再刷新插件页。
 - **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 `656e021`；M2 `943bfc3`；M3 `86fcaf2`；M4 `012f885`；M5 `ed45822`；M6 `e1b0faf`；M7 已完成并包含在本轮本地提交中，本地 tag `v1.0.0-rc.21`（以 `git log`/`git tag` 为准）。**未 push、未 npm publish**。
 - **升级计划（已完成记录）**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。v2 是 rc.21 的权威设计记录；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。

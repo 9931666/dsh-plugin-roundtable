@@ -32,7 +32,7 @@
   ],
   "type": "module",
   "license": "MIT",
-  "icon": "./icon.png",
+  "icon": "./icon.svg",
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
   "exports": {
@@ -45,13 +45,13 @@
       "default": "./lib/client.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./icon": "./icon.png",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "prompts",
-    "icon.png",
+    "icon.svg",
     "cordis.patch.yml",
     "release-notes",
     "README.md",
