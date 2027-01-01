@@ -11,7 +11,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultPreferences, normalizePreferences } from '../src/preferences.ts'
+import { defaultPreferences, meetingAdvancedFromPreferences, normalizePreferences } from '../src/preferences.ts'
 
 test('两个入口默认都为 true', () => {
   const base = defaultPreferences('orchestrated')
@@ -89,4 +89,18 @@ test('meetingDefaults 默认值来自 v2 §0.3，旧偏好缺字段自动补齐'
   }, base)
   assert.equal(conflict.feedbackEnabled, false)
   assert.equal(conflict.meetingDefaults.feedbackEnabled, false)
+})
+
+test('toolDefaults：默认空数组，缺少字段沿用基准，数组净化去重', () => {
+  const base = defaultPreferences('orchestrated')
+  assert.deepEqual(base.toolDefaults, [])
+  const missing = normalizePreferences({ maxRounds: 7 }, base)
+  assert.deepEqual(missing.toolDefaults, [])
+  const next = normalizePreferences({ toolDefaults: ['echo', 'echo', ' ', 'search'] }, base)
+  assert.deepEqual(next.toolDefaults, ['echo', 'search'])
+  const nonArray = normalizePreferences({ toolDefaults: 'echo' }, base)
+  assert.deepEqual(nonArray.toolDefaults, [], '非数组不采纳')
+
+  const advanced = meetingAdvancedFromPreferences(normalizePreferences({ toolDefaults: ['echo'] }, base))
+  assert.deepEqual(advanced.tools.selectedIds, ['echo'], '新会议卡的默认选中工具来自 toolDefaults')
 })

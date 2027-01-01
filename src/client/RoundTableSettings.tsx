@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import type { RpcCaller, RoundTablePrefs, WireFeedbackEntry, WireProviderOption, WireRolePreset, WireRoleSquad } from './wire.ts'
 import { InlineIcon } from './icons.tsx'
+import { ToolLibrarySettings } from './ToolLibrarySettings.tsx'
 import styles from './RoundTableSettings.module.css'
 
 export interface RoundTableSettingsInjected {
@@ -52,7 +53,7 @@ const SQUAD_MEMBER_LIMIT = 8
  * 缺失字段沿用当前值。
  */
 function withoutMeetingDefaults(prefs: RoundTablePrefs): Record<string, unknown> {
-  const { meetingDefaults: _meetingDefaults, ...rest } = prefs
+  const { meetingDefaults: _meetingDefaults, toolDefaults: _toolDefaults, ...rest } = prefs
   return rest
 }
 
@@ -604,6 +605,8 @@ export function RoundTableSettings(props: RoundTableSettingsProps): React.JSX.El
         </div>
         <div className={styles.hint}>{t('settingsPanelsHint')}</div>
       </div>
+      <div className={styles.sectionDivider} />
+      <ToolLibrarySettings rpc={rpc} t={t} />
       <div className={styles.sectionDivider} />
       <div className={styles.field}>
         <label className={styles.label}>{t('settingsLegend')}</label>

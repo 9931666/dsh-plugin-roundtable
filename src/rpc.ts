@@ -61,6 +61,8 @@ import {
 import { buildCharter } from './charter.ts'
 import { effectWithOptionalDisposer } from './harness-compat.ts'
 import type { PlanAnswerAction, PlanSessionService } from './plan-session.ts'
+import type { ToolLibrary } from './tool-library.ts'
+import type { ToolPolicyRegistry } from './tool-policy.ts'
 
 /** RPC result envelope (mirrors the apiproxy wire shape). */
 export type RpcResult<T> =
@@ -91,6 +93,12 @@ export interface RoundTableRuntime {
   stateDir: string
   /** rc.21 M1：待确认会议草案服务（工具与浏览器 RPC 共享）。 */
   plans: PlanSessionService
+  /** rc.21 M2：工具库服务。 */
+  toolLibrary: ToolLibrary
+  /** rc.21 M2：活跃会议工具策略（保存/删除后刷新提示词）。 */
+  toolPolicy: ToolPolicyRegistry
+  /** rc.21 M2：重新扫描活跃会议并刷新工具策略/提示词。 */
+  refreshToolPolicies: () => Promise<void>
 }
 
 /**
@@ -253,6 +261,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               conversationTabEnabled: prefs.conversationTabEnabled ?? true,
               setupEntryEnabled: prefs.setupEntryEnabled ?? true,
               meetingDefaults: prefs.meetingDefaults ?? defaultMeetingDefaults(prefs.feedbackEnabled),
+              toolDefaults: Array.isArray(prefs.toolDefaults) ? prefs.toolDefaults : [],
               rolePresets: sanitizeRolePresets(prefs.rolePresets),
               squads: sanitizeSquads(prefs.squads),
             })
@@ -286,6 +295,7 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
               conversationTabEnabled: next.conversationTabEnabled ?? true,
               setupEntryEnabled: next.setupEntryEnabled ?? true,
               meetingDefaults: next.meetingDefaults ?? defaultMeetingDefaults(next.feedbackEnabled),
+              toolDefaults: Array.isArray(next.toolDefaults) ? next.toolDefaults : [],
               rolePresets: sanitizeRolePresets(next.rolePresets),
               squads: sanitizeSquads(next.squads),
             })
@@ -665,6 +675,64 @@ export function registerRpc(ctx: Context, runtime: RoundTableRuntime): RpcDispat
             })
             if (!result.ok) return fail(result.error)
             return ok({ accepted: true })
+          }
+          case 'roundtable/tools.list': {
+            return ok({ tools: await runtime.toolLibrary.list() })
+          }
+          case 'roundtable/tools.save': {
+            const body = payload as {
+              id?: unknown
+              manifest?: unknown
+              script?: unknown
+              scriptName?: unknown
+              readme?: unknown
+            } | undefined
+            if (body === undefined || body.manifest === undefined) {
+              return fail('payload must be { manifest, script?, scriptName?, readme? }')
+            }
+            const saved = await runtime.toolLibrary.save({
+              ...(typeof body.id === 'string' ? { id: body.id } : {}),
+              manifest: body.manifest,
+              ...(typeof body.script === 'string' ? { script: body.script } : {}),
+              ...(typeof body.scriptName === 'string' ? { scriptName: body.scriptName } : {}),
+              ...(typeof body.readme === 'string' ? { readme: body.readme } : {}),
+            })
+            try {
+              await runtime.refreshToolPolicies()
+            } catch {
+              // 保存已成功；策略刷新失败只影响下一次提示词刷新时机。
+            }
+            return ok({ tool_id: saved.manifest.id, status: saved.manifest.status })
+          }
+          case 'roundtable/tools.delete': {
+            const body = payload as { id?: unknown } | undefined
+            const id = typeof body?.id === 'string' ? body.id.trim() : ''
+            if (id === '') return fail('payload must be { id }')
+            const deleted = await runtime.toolLibrary.delete(id)
+            try {
+              await runtime.refreshToolPolicies()
+            } catch {
+              // 同上：删除已成功。
+            }
+            return ok(deleted)
+          }
+          case 'roundtable/tools.verify': {
+            const body = payload as { id?: unknown; arguments?: unknown; confirm?: unknown } | undefined
+            const id = typeof body?.id === 'string' ? body.id.trim() : ''
+            if (id === '') return fail('payload must be { id, confirm: true }')
+            if (body?.confirm !== true) {
+              return fail('verification runs the adapter; pass confirm: true only after the user explicitly confirms')
+            }
+            const verifyArgs = body.arguments !== null && typeof body.arguments === 'object' && !Array.isArray(body.arguments)
+              ? body.arguments as Record<string, unknown>
+              : {}
+            const result = await runtime.toolLibrary.verify(id, verifyArgs)
+            try {
+              await runtime.refreshToolPolicies()
+            } catch {
+              // 验证结果已写入 manifest；策略刷新失败不覆盖它。
+            }
+            return ok(result)
           }
           default:
             return fail(`unknown endpoint: ${endpoint}`)

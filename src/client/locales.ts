@@ -363,6 +363,72 @@ export type RoundTableKey =
   | 'setupCancelSetup'
   | 'setupCancelConfirmed'
   | 'setupBudgetInvalid'
+  | 'setupInheritSharedTools'
+  | 'setupPerExpertTools'
+  | 'setupToolsEmpty'
+  | 'setupToolsPickHint'
+  | 'setupToolRiskNetwork'
+  | 'setupToolRiskWrite'
+  | 'setupToolRiskDestructive'
+  | 'setupToolRiskRead'
+  | 'toolsTitle'
+  | 'toolsHint'
+  | 'toolsRefresh'
+  | 'toolsNew'
+  | 'toolsLoading'
+  | 'toolsEmpty'
+  | 'toolsLoadFailed'
+  | 'toolsSelectHint'
+  | 'toolsManifest'
+  | 'toolsManifestInvalid'
+  | 'toolsScriptName'
+  | 'toolsScriptHint'
+  | 'toolsScript'
+  | 'toolsReadme'
+  | 'toolsDescription'
+  | 'toolsInterface'
+  | 'toolsCommand'
+  | 'toolsPath'
+  | 'toolsParameters'
+  | 'toolsRisk'
+  | 'toolsRiskRead'
+  | 'toolsRiskNetwork'
+  | 'toolsRiskWrite'
+  | 'toolsRiskDestructive'
+  | 'toolsStatusDraft'
+  | 'toolsStatusVerified'
+  | 'toolsStatusInvalid'
+  | 'toolsLastVerified'
+  | 'toolsSave'
+  | 'toolsSaving'
+  | 'toolsSaved'
+  | 'toolsSaveFailed'
+  | 'toolsDelete'
+  | 'toolsDeleteConfirm'
+  | 'toolsDeleteFailed'
+  | 'toolsDeleted'
+  | 'toolsCancel'
+  | 'toolsVerify'
+  | 'toolsVerifyConfirmTitle'
+  | 'toolsVerifyArgs'
+  | 'toolsVerifyArgsInvalid'
+  | 'toolsVerifyConfirm'
+  | 'toolsVerifyDone'
+  | 'toolsVerifyResult'
+  | 'toolsVerifyFailed'
+  | 'toolsDefault'
+  | 'toolsDefaultHint'
+  | 'toolsDefaultSaved'
+  | 'toolsDefaultFailed'
+  | 'toolsDefaultSaveFirst'
+  | 'toolsErrorDetail'
+  | 'toolsIntegrationTitle'
+  | 'toolsIntegrationHint'
+  | 'toolsCopyPrompt'
+  | 'toolsPromptCopied'
+  | 'toolsOpen'
+  | 'toolsQuickHint'
+  | 'toolsClose'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -731,6 +797,72 @@ export const zh: Record<RoundTableKey, string> = {
   setupCancelSetup: '取消本次设置',
   setupCancelConfirmed: '确认取消',
   setupBudgetInvalid: '回合数至少为 1，文本估算额度至少为 1000。',
+  setupInheritSharedTools: '继承共享工具',
+  setupPerExpertTools: '逐专家工具覆盖',
+  setupToolsEmpty: '工具库为空。请先到「设置 → 圆桌会议 → 工具库」添加工具。',
+  setupToolsPickHint: '勾选本场可用的工具；未勾选的工具调用会被拒绝。',
+  setupToolRiskNetwork: '网络',
+  setupToolRiskWrite: '写入',
+  setupToolRiskDestructive: '破坏性',
+  setupToolRiskRead: '只读',
+  toolsTitle: '工具库',
+  toolsHint: '自定义适配器工具（manifest + 脚本）；不接 MCP。每个工具一个文件夹，由插件通过子进程 JSON 协议调用。',
+  toolsRefresh: '刷新',
+  toolsNew: '新建工具',
+  toolsLoading: '正在读取工具库…',
+  toolsEmpty: '还没有工具。可以新建，或把「对接其他工具」里的提示词交给另一个 AI/插件生成适配器后导入。',
+  toolsLoadFailed: '读取工具库失败',
+  toolsSelectHint: '选择左侧工具查看详情；或点“新建工具”。',
+  toolsManifest: 'manifest.json',
+  toolsManifestInvalid: 'manifest 不是合法 JSON',
+  toolsScriptName: '脚本相对路径',
+  toolsScriptHint: '脚本保存到工具文件夹内的相对路径；command 里应引用它（默认 node adapter.mjs）。',
+  toolsScript: '适配器脚本',
+  toolsReadme: 'README（可选）',
+  toolsDescription: '介绍',
+  toolsInterface: '接口摘要',
+  toolsCommand: '运行入口',
+  toolsPath: '工具目录',
+  toolsParameters: '参数 Schema',
+  toolsRisk: '风险等级',
+  toolsRiskRead: '只读',
+  toolsRiskNetwork: '网络',
+  toolsRiskWrite: '写入',
+  toolsRiskDestructive: '破坏性',
+  toolsStatusDraft: '草稿',
+  toolsStatusVerified: '已验证',
+  toolsStatusInvalid: '失效',
+  toolsLastVerified: '最后验证',
+  toolsSave: '保存',
+  toolsSaving: '正在保存…',
+  toolsSaved: '已保存（状态：草稿；请重新验证）',
+  toolsSaveFailed: '保存失败',
+  toolsDelete: '删除',
+  toolsDeleteConfirm: '确认删除',
+  toolsDeleteFailed: '删除失败',
+  toolsDeleted: '已删除',
+  toolsCancel: '取消',
+  toolsVerify: '验证',
+  toolsVerifyConfirmTitle: '验证将实际运行适配器，可能产生外部副作用；确认继续？',
+  toolsVerifyArgs: '测试参数（JSON）',
+  toolsVerifyArgsInvalid: '测试参数必须是 JSON 对象',
+  toolsVerifyConfirm: '确认运行',
+  toolsVerifyDone: '验证通过（{ms} ms）',
+  toolsVerifyResult: '返回结果',
+  toolsVerifyFailed: '验证失败',
+  toolsDefault: '默认带入会议',
+  toolsDefaultHint: '标记后，新会议的设置卡会默认勾选这些工具；单场卡仍可修改。',
+  toolsDefaultSaved: '默认工具已更新',
+  toolsDefaultFailed: '更新默认工具失败',
+  toolsDefaultSaveFirst: '保存工具后才能设为默认。',
+  toolsErrorDetail: '错误详情',
+  toolsIntegrationTitle: '对接其他工具',
+  toolsIntegrationHint: '把下面的提示词复制给另一个 AI/插件，并附上目标接口说明；它会生成同格式的 manifest + 适配器脚本，保存进同一个工具文件夹。完整协议见 docs/TOOL-ADAPTER-SPEC.md。',
+  toolsCopyPrompt: '复制对接提示词',
+  toolsPromptCopied: '已复制',
+  toolsOpen: '打开工具库',
+  toolsQuickHint: '配置自定义工具；首次调用/高风险调用会请求确认。',
+  toolsClose: '关闭工具库',
 }
 
 export const en: Record<RoundTableKey, string> = {
@@ -1093,4 +1225,70 @@ export const en: Record<RoundTableKey, string> = {
   setupCancelSetup: 'Cancel setup',
   setupCancelConfirmed: 'Confirm cancel',
   setupBudgetInvalid: 'Rounds must be at least 1 and the text quota at least 1000.',
+  setupInheritSharedTools: 'Inherits shared tools',
+  setupPerExpertTools: 'Per-expert tool overrides',
+  setupToolsEmpty: 'The tool library is empty. Add tools under Settings → RoundTable → Tool library.',
+  setupToolsPickHint: 'Tick the tools enabled for this meeting; calls to unticked tools are denied.',
+  setupToolRiskNetwork: 'Network',
+  setupToolRiskWrite: 'Write',
+  setupToolRiskDestructive: 'Destructive',
+  setupToolRiskRead: 'Read',
+  toolsTitle: 'Tool library',
+  toolsHint: 'Custom adapter tools (manifest + script); no MCP. One folder per tool, invoked by the plugin over a subprocess JSON protocol.',
+  toolsRefresh: 'Refresh',
+  toolsNew: 'New tool',
+  toolsLoading: 'Loading tool library…',
+  toolsEmpty: 'No tools yet. Create one, or copy the “Connect another tool” prompt for another AI/plugin to generate an adapter and import it.',
+  toolsLoadFailed: 'Failed to load the tool library',
+  toolsSelectHint: 'Select a tool on the left, or click “New tool”.',
+  toolsManifest: 'manifest.json',
+  toolsManifestInvalid: 'Manifest is not valid JSON',
+  toolsScriptName: 'Script relative path',
+  toolsScriptHint: 'The script is saved inside the tool folder; command should reference it (default node adapter.mjs).',
+  toolsScript: 'Adapter script',
+  toolsReadme: 'README (optional)',
+  toolsDescription: 'Description',
+  toolsInterface: 'Interface summary',
+  toolsCommand: 'Command',
+  toolsPath: 'Tool folder',
+  toolsParameters: 'Parameter schema',
+  toolsRisk: 'Risk',
+  toolsRiskRead: 'Read',
+  toolsRiskNetwork: 'Network',
+  toolsRiskWrite: 'Write',
+  toolsRiskDestructive: 'Destructive',
+  toolsStatusDraft: 'Draft',
+  toolsStatusVerified: 'Verified',
+  toolsStatusInvalid: 'Invalid',
+  toolsLastVerified: 'Last verified',
+  toolsSave: 'Save',
+  toolsSaving: 'Saving…',
+  toolsSaved: 'Saved (draft; verify again)',
+  toolsSaveFailed: 'Save failed',
+  toolsDelete: 'Delete',
+  toolsDeleteConfirm: 'Confirm delete',
+  toolsDeleteFailed: 'Delete failed',
+  toolsDeleted: 'Deleted',
+  toolsCancel: 'Cancel',
+  toolsVerify: 'Verify',
+  toolsVerifyConfirmTitle: 'Verification actually runs the adapter and may cause external side effects. Continue?',
+  toolsVerifyArgs: 'Test arguments (JSON)',
+  toolsVerifyArgsInvalid: 'Test arguments must be a JSON object',
+  toolsVerifyConfirm: 'Run verification',
+  toolsVerifyDone: 'Verified in {ms} ms',
+  toolsVerifyResult: 'Result',
+  toolsVerifyFailed: 'Verification failed',
+  toolsDefault: 'Bring into meetings by default',
+  toolsDefaultHint: 'When checked, new meeting setup cards preselect these tools; each meeting can still change them.',
+  toolsDefaultSaved: 'Default tools updated',
+  toolsDefaultFailed: 'Failed to update default tools',
+  toolsDefaultSaveFirst: 'Save the tool before marking it as default.',
+  toolsErrorDetail: 'Error detail',
+  toolsIntegrationTitle: 'Connect another tool',
+  toolsIntegrationHint: 'Copy the prompt below to another AI/plugin with your target interface; it will generate the same manifest + adapter script format for the same tool folder. Full protocol: docs/TOOL-ADAPTER-SPEC.md.',
+  toolsCopyPrompt: 'Copy integration prompt',
+  toolsPromptCopied: 'Copied',
+  toolsOpen: 'Open tool library',
+  toolsQuickHint: 'Configure custom tools; first/high-risk calls ask for approval.',
+  toolsClose: 'Close tool library',
 }

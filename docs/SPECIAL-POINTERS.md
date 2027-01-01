@@ -3,7 +3,7 @@
 > **最后更新**：2027-01-01
 > **适用**：当前工作副本 `1.0.0-rc.20`（宿主 `DeepSeek Harness 0.4.0-rc.2`），以及正在进行的 `1.0.0-rc.21` 升级。
 > **用法**：**先读本文件，再读本次升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
-> **进度**：rc.21 的 **M1 已完成**（待确认草案服务 + 三栏设置卡/全局浮层/侧栏入口 + `plan_id` + schema v3 + 评审不再自动弹）；后续里程碑与 M7 版本/发布文档仍待做。
+> **进度**：rc.21 的 **M1、M2 已完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI）；M3–M7 与版本/发布文档仍待做。
 
 ---
 
@@ -11,8 +11,8 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：`1.0.0-rc.20`（M1 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**296/296 测试通过**。
-- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 改动尚未提交。
+- **当前版本号**：`1.0.0-rc.20`（M1/M2 代码已完成，但按 v2 顺序到 M7 才统一升 `rc.21`）；宿主基线 `0.4.0-rc.2`；**317/317 测试通过**。
+- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 已提交 `656e021`；M2 已在本地完成（见最新提交）。
 - **正在进行的升级**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。**v2 是当前权威设计**；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
 - **HANDOVER.md 也已过时**：停在 rc.19 / 0.3.0-rc.4；只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以 `package.json`、`src/version.ts`、v2 文档为准。
@@ -57,6 +57,7 @@
 | 所有 `roundtable_*` 工具的定义 | `src/tools.ts`（grep `name: 'roundtable_`） |
 | 开会前设置卡（当前实现） | `src/plan.ts`、`src/tools.ts` 的 `roundtable_plan_meeting` |
 | 开会前设置卡（v2 新实现，M1 已完成） | `src/plan-session.ts`、`src/client/SetupCard.tsx` / `SetupOverlay.tsx` / `SetupPanel.tsx` / `setup-store.ts`，见 §2.1 |
+| 工具库（M2 已完成） | `src/tool-library.ts`、`src/tool-policy.ts`、`src/client/ToolLibrarySettings.tsx`；适配器协议见 `docs/TOOL-ADAPTER-SPEC.md` |
 | 会议创建 | `src/tools.ts` 的 `roundtable_create`、`src/state.ts` |
 | 专家节点 / 子代理启动 | `src/members.ts`、`src/node-events.ts`、`src/routing.ts` |
 | 偏好（主要设置）读写 | `src/preferences.ts`、`src/client/RoundTableSettings.tsx` |
@@ -77,7 +78,8 @@
 ### 2.1 v2 计划新增（进度）
 
 - ✅ **M1 已实现**：服务端 `src/plan-session.ts`；客户端 `src/client/SetupCard.tsx`、`SetupOverlay.tsx`、`SetupPanel.tsx`、`setup-store.ts`、`SetupCard.module.css`；schema v3 与 `meetingDefaults` / `setupEntryEnabled` 偏好。
-- ⏳ **后续里程碑**：服务端 `src/tool-library.ts`、`src/tool-policy.ts`、`src/prompt-assets.ts`、`src/routing-preferences.ts`、`src/kb-read.ts`、`src/kb-index.ts`；客户端 `ToolLibrarySettings.tsx`、`PromptSettings.tsx`；官方提示词资源 `prompts/official/manifest.json` + `prompts/official/*.md`（需加入 `package.json.files`）。
+- ✅ **M2 已实现**：服务端 `src/tool-library.ts`、`src/tool-policy.ts`，`roundtable_tool_call` / `roundtable_tool_save` 工具与 tools.* RPC；客户端 `src/client/ToolLibrarySettings.tsx` + 会议卡工具选择/逐专家覆盖；`toolDefaults` 偏好；`docs/TOOL-ADAPTER-SPEC.md`。
+- ⏳ **后续里程碑**：服务端 `src/prompt-assets.ts`、`src/routing-preferences.ts`、`src/kb-read.ts`、`src/kb-index.ts`；客户端 `PromptSettings.tsx`；官方提示词资源 `prompts/official/manifest.json` + `prompts/official/*.md`（需加入 `package.json.files`）。
 
 ---
 
@@ -122,8 +124,8 @@ v2 将新增（宿主 0.4.0-rc.2 已确认存在这些槽）：
 - 存储：`<DSH_HOME>/roundtable/preferences.json`；`dshHomeDir()` 读 `$DSH_HOME` 或 `~/.dsh`。本机实际 `DSH_HOME=F:\AI\.DSH\home`。
 - 写：`normalizePreferences(layer, base)` 逐字段净化，新增字段必须同时加进接口、`defaultPreferences`、`normalizePreferences`（以及必要的 sanitize）。
 - 客户端设置页走 RPC `roundtable/prefs.get` / `prefs.set`。
-- 当前已有字段包括：`defaultMode`、`maxRounds`、`maxTokens`、`showAllMeetings`、`expertMaxTokens`、`expertMaxOpinions`、`feedbackEnabled`、`skillDelivery`、`hiddenPanels`、`legendHidden`、`sidebarEntryEnabled`、`conversationTabEnabled`、`setupEntryEnabled`、`meetingDefaults`、`rolePresets`、`squads`。
-- v2 后续里程碑还要新增：`routingPreferences`、`promptDefaults`、`toolDefaults` 等，详见 v2 §3.1；`meetingDefaults` 已在 M1 落地。
+- 当前已有字段包括：`defaultMode`、`maxRounds`、`maxTokens`、`showAllMeetings`、`expertMaxTokens`、`expertMaxOpinions`、`feedbackEnabled`、`skillDelivery`、`hiddenPanels`、`legendHidden`、`sidebarEntryEnabled`、`conversationTabEnabled`、`setupEntryEnabled`、`meetingDefaults`、`toolDefaults`、`rolePresets`、`squads`。
+- v2 后续里程碑还要新增：`routingPreferences`、`promptDefaults` 等，详见 v2 §3.1；`meetingDefaults`（M1）与 `toolDefaults`（M2）已落地。
 
 ### 3.5 会议状态 `src/state.ts` / `src/types.ts`
 
@@ -195,7 +197,7 @@ node scripts/verify-package.mjs --strict
 
 - 改完源码的校验顺序：typecheck → 测试 → 构建 → 产物检查。
 - 客户端改动：构建后刷新页面；宿主半体（`inject`/事件/RPC 通道/script）改动需要重启 DSH。
-- 当前基线：296/296 测试通过（含 rc.21 M1 新增测试）。
+- 当前基线：317/317 测试通过（含 rc.21 M1/M2 新增测试）。
 - 本机 `DSH_HOME`/profile 可能在别处，先读 `package.json` / `src/version.ts`，别信旧文档里的路径。
 
 ---
@@ -217,7 +219,7 @@ node scripts/verify-package.mjs --strict
 
 ## 7. 当前升级任务（rc.21）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1 已完成并本地验证（双端 typecheck、296 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M2 工具库开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
+> **进度更新（2027-01-01）**：M1、M2 已完成并本地验证（双端 typecheck、317 项测试、构建、compatibility、verify-package --strict 全过）。下一步从 M3 方向决策开关开始；版本号按 v2 到 M7 统一升到 `1.0.0-rc.21`。
 
 - **权威计划**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。

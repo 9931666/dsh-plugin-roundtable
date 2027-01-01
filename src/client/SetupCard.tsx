@@ -17,6 +17,7 @@ import type {
   WireDraftExpert,
   WireMeetingDraft,
   WirePendingPlan,
+  WireToolDetail,
 } from './wire.ts'
 import { answerPlan, savePlanDefaults, updatePlanDraft, useSetupStore } from './setup-store.ts'
 import styles from './SetupCard.module.css'
@@ -76,6 +77,18 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [cancelArmed, setCancelArmed] = useState(false)
+  const [toolList, setToolList] = useState<WireToolDetail[]>([])
+
+  useEffect(() => {
+    let alive = true
+    void rpc<{ tools?: WireToolDetail[] }>('roundtable/tools.list', {})
+      .then((result) => {
+        if (!alive || !result.ok) return
+        setToolList(Array.isArray(result.value?.tools) ? result.value.tools : [])
+      })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [rpc])
 
   // 只在切换到另一张草案时重置本地表单；轮询会不断产生新的 plan.draft 对象，
   // 不能按对象引用重置，否则用户正在编辑的值每秒都会被服务端快照冲掉。
@@ -167,6 +180,60 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
       ? [...draft.skills.filter((item) => item !== name), name]
       : draft.skills.filter((item) => item !== name)
     patch({ skills: next })
+  }
+
+  const toolOptions = useMemo(
+    () => toolList.filter((detail) => detail.error === undefined).map((detail) => detail.manifest),
+    [toolList],
+  )
+  const toolNameOf = (id: string): string => toolOptions.find((manifest) => manifest.id === id)?.name ?? id
+  const riskLabel = (risk: string): string => t(
+    risk === 'network'
+      ? 'setupToolRiskNetwork'
+      : risk === 'write'
+        ? 'setupToolRiskWrite'
+        : risk === 'destructive'
+          ? 'setupToolRiskDestructive'
+          : 'setupToolRiskRead',
+  )
+  const toggleTool = (id: string, checked: boolean): void => {
+    const current = advanced.tools?.selectedIds ?? []
+    const next = checked ? [...current.filter((item) => item !== id), id] : current.filter((item) => item !== id)
+    setTools({ selectedIds: next })
+    // 共享集合变化时，没有单独覆盖的专家自动继承；已有覆盖的专家保持原样。
+  }
+  const setExpertOverride = (expertKey: string, enabled: boolean): void => {
+    patchAdvanced((previous) => {
+      const perExpert = { ...(previous.tools?.perExpert ?? {}) }
+      if (enabled) perExpert[expertKey] = [...(previous.tools?.selectedIds ?? [])]
+      else delete perExpert[expertKey]
+      return {
+        ...previous,
+        tools: {
+          enabled: previous.tools?.enabled ?? false,
+          selectedIds: previous.tools?.selectedIds ?? [],
+          ...previous.tools,
+          perExpert,
+        },
+      }
+    })
+  }
+  const toggleExpertTool = (expertKey: string, id: string, checked: boolean): void => {
+    patchAdvanced((previous) => {
+      const current = Array.isArray(previous.tools?.perExpert?.[expertKey])
+        ? previous.tools?.perExpert?.[expertKey] ?? []
+        : (previous.tools?.selectedIds ?? [])
+      const next = checked ? [...current.filter((item) => item !== id), id] : current.filter((item) => item !== id)
+      return {
+        ...previous,
+        tools: {
+          enabled: previous.tools?.enabled ?? false,
+          selectedIds: previous.tools?.selectedIds ?? [],
+          ...previous.tools,
+          perExpert: { ...(previous.tools?.perExpert ?? {}), [expertKey]: next },
+        },
+      }
+    })
   }
 
   const inheritedRoute = pendingPlan?.inheritedRoute
@@ -386,8 +453,72 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
                 <div className={styles.miniHint}>
                   {t('setupToolsSelectedCount').replace('{n}', String(advanced.tools?.selectedIds.length ?? 0))}
                   {' · '}
-                  {t('setupToolsConfigLater')}
+                  {t('setupToolsPickHint')}
                 </div>
+                {toolOptions.length === 0 ? (
+                  <div className={styles.miniHint}>{t('setupToolsEmpty')}</div>
+                ) : (
+                  <div className={styles.toolPickList}>
+                    {toolOptions.map((tool) => {
+                      const checked = (advanced.tools?.selectedIds ?? []).includes(tool.id)
+                      return (
+                        <label key={tool.id} className={styles.toolPickRow}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={readOnly || !toolsEnabled}
+                            onChange={(event) => toggleTool(tool.id, event.target.checked)}
+                          />
+                          <span className={styles.toolPickName}>{tool.name}<code>{tool.id}</code></span>
+                          <span className={styles.toolRisk} data-risk={tool.risk}>{riskLabel(tool.risk)}</span>
+                          <span className={styles.toolPickDesc}>{tool.description}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
+                {draft.experts.length > 0 ? (
+                  <details className={styles.perExpert}>
+                    <summary>{t('setupPerExpertTools')}</summary>
+                    {draft.experts.map((expert) => {
+                      const override = advanced.tools?.perExpert?.[expert.key]
+                      const custom = override !== undefined
+                      const selectedForExpert = custom ? (override ?? []) : (advanced.tools?.selectedIds ?? [])
+                      return (
+                        <div key={expert.key} className={styles.perExpertRow}>
+                          <label className={styles.switchRowSmall}>
+                            <input
+                              type="checkbox"
+                              checked={custom}
+                              disabled={readOnly || !toolsEnabled}
+                              onChange={(event) => setExpertOverride(expert.key, event.target.checked)}
+                            />
+                            <code>{expert.key}</code>
+                          </label>
+                          {custom ? (
+                            <div className={styles.perExpertTools}>
+                              {toolOptions.length === 0 ? (
+                                <span className={styles.miniHint}>{t('setupToolsEmpty')}</span>
+                              ) : toolOptions.map((tool) => (
+                                <label key={tool.id} className={styles.perExpertToolOption}>
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedForExpert.includes(tool.id)}
+                                    disabled={readOnly || !toolsEnabled}
+                                    onChange={(event) => toggleExpertTool(expert.key, tool.id, event.target.checked)}
+                                  />
+                                  <span>{tool.name}</span>
+                                </label>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className={styles.miniHint}>{t('setupInheritSharedTools')}</span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </details>
+                ) : null}
               </OptionRow>
 
               <OptionRow
@@ -570,7 +701,7 @@ export function SetupCard(props: SetupCardProps): React.JSX.Element {
             <div className={styles.metaValue}>
               {(advanced.tools?.selectedIds ?? []).length === 0
                 ? t('setupToolsNone')
-                : (advanced.tools?.selectedIds ?? []).join(', ')}
+                : (advanced.tools?.selectedIds ?? []).map((id) => toolNameOf(id)).join('、')}
             </div>
           </div>
 

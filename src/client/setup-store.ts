@@ -237,6 +237,9 @@ export async function savePlanDefaults(
   draft: WireMeetingDraft,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const meetingDefaults = advancedToMeetingDefaults(draft.advanced)
+  const toolDefaults = Array.isArray(draft.advanced?.tools?.selectedIds)
+    ? [...draft.advanced.tools.selectedIds]
+    : []
   try {
     const result = await caller('roundtable/prefs.set', {
       defaultMode: draft.mode,
@@ -244,6 +247,7 @@ export async function savePlanDefaults(
       maxTokens: draft.maxTokens,
       skillDelivery: draft.skillDelivery,
       meetingDefaults,
+      toolDefaults,
       feedbackEnabled: meetingDefaults.feedbackEnabled,
     })
     if (!result.ok) return { ok: false, error: result.error?.message ?? '保存默认设置失败' }

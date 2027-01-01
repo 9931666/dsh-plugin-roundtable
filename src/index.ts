@@ -23,6 +23,8 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-user-questions'
 // Declaration merge only: makes ctx.skills visible (R2: DSH 原生 skill 能力).
 import type {} from '@deepseek-ai/dsh-skill'
+// Declaration merge only: makes ctx.tools.guard visible for the M2 tool guard.
+import type {} from '@deepseek-ai/dsh-tools'
 import { registerRoundTableTools } from './tools.ts'
 import { usageSectionText } from './prompt.ts'
 import { attachNodeEvents } from './node-events.ts'
@@ -44,6 +46,9 @@ import {
 import { setWorkspaceCandidates, workspaceCandidates } from './workspace-candidates.ts'
 import { join } from 'node:path'
 import { createPlanSession } from './plan-session.ts'
+import { createToolLibrary } from './tool-library.ts'
+import { ToolPolicyRegistry, createToolGuard } from './tool-policy.ts'
+import { listMeetings, readMeeting } from './state.ts'
 
 export const name = 'roundtable'
 
@@ -129,6 +134,52 @@ export function apply(ctx: Context, config: Config): void {
   // 卸载时让仍在等待的工具调用立刻结束，不留下悬挂 Promise/定时器。
   const plans = createPlanSession()
   ctx.effect(() => () => plans.dispose(), 'roundtable: plan session cleanup')
+  const toolLibrary = createToolLibrary()
+  const toolPolicy = new ToolPolicyRegistry()
+  ctx.effect(() => ctx.tools.guard(createToolGuard(toolPolicy)), 'roundtable: tool guard')
+
+  // M2：把活跃会议的工具选择写成同步策略（guard 用），并给主持人注册一个
+  // 动态提示段（只在该主持人有可用工具时返回文本）。扫描/读盘都在锁外。
+  let policyRefresh: Promise<void> | undefined
+  const refreshToolPolicies = async (): Promise<void> => {
+    if (policyRefresh !== undefined) return policyRefresh
+    policyRefresh = (async () => {
+      try {
+        const manifests = await toolLibrary.listManifests()
+        for (const workspaceInfo of workspaceCandidates()) {
+          const stateRoot = join(workspaceInfo.path, resolved.stateDir)
+          let meetingIds: string[] = []
+          try {
+            meetingIds = await listMeetings(stateRoot)
+          } catch {
+            continue
+          }
+          for (const meetingId of meetingIds) {
+            const meeting = await readMeeting(stateRoot, meetingId)
+            if (meeting === undefined) continue
+            if (meeting.status === 'ended' || meeting.status === 'archived') {
+              toolPolicy.remove(meeting.id, workspaceInfo.path)
+            } else {
+              toolPolicy.update(meeting, workspaceInfo.path, manifests)
+            }
+          }
+        }
+      } catch (error: unknown) {
+        ctx.logger.warn(`roundtable: tool policy refresh failed: ${error instanceof Error ? error.message : String(error)}`)
+      } finally {
+        policyRefresh = undefined
+      }
+    })()
+    return policyRefresh
+  }
+  ctx.systemPrompt.section({
+    name: 'roundtable:tools',
+    order: (config.promptSectionOrder ?? 116) + 1,
+    text: (context) => {
+      const sessionId = context.session?.id
+      return sessionId === undefined ? '' : toolPolicy.promptFor(String(sessionId))
+    },
+  })
   const runtime: RoundTableRuntime = {
     prefs: createPreferenceStore({
       base: defaultPreferences(resolved.defaultMode),
@@ -139,6 +190,9 @@ export function apply(ctx: Context, config: Config): void {
     }),
     stateDir: resolved.stateDir,
     plans,
+    toolLibrary,
+    toolPolicy,
+    refreshToolPolicies,
   }
 
   // 偏好里的 defaultMode 就是"设置页那一层"：用户一改，后续新建会议立即采用。
@@ -185,6 +239,9 @@ export function apply(ctx: Context, config: Config): void {
     // R2.2/D5：skill 传递方式的默认值，读设置页（实时）。
     getSkillDelivery: () => (runtime.prefs.get()).skillDelivery ?? 'relay',
     plans,
+    toolLibrary,
+    toolPolicy,
+    refreshToolPolicies,
     getAdvancedDefaults: () => meetingAdvancedFromPreferences(runtime.prefs.get()),
     // R1 第 3 条：卡片默认值的设置页那一层。
     getPlannedDefaults: () => {
@@ -337,6 +394,7 @@ export function apply(ctx: Context, config: Config): void {
     }
   }
   registerWebSurface()
+  void refreshToolPolicies()
   ctx.on('internal/service', (serviceName) => {
     if (WEB_SERVER_KEYS.includes(serviceName as (typeof WEB_SERVER_KEYS)[number])
       || WORKSPACE_KEYS.includes(serviceName as (typeof WORKSPACE_KEYS)[number])) {
@@ -347,6 +405,7 @@ export function apply(ctx: Context, config: Config): void {
       rpcDisposer?.()
       rpcDisposer = undefined
       registerWebSurface()
+      void refreshToolPolicies()
     }
   })
 }

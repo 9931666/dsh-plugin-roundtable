@@ -75,7 +75,11 @@ test('工具 description 总量上限：工具 schema 同样随每次请求下�
   // `roundtable_adjudicate`（记裁决）两个工具，描述已压到必要限度。这**不是**给
   // "描述随便写"开口子 —— 再加工具时必须先问：能不能并进现有工具的参数？
   // 并不了才涨上限，且要在这里写下理由。
-  assert.ok(total <= 12_900, `工具 description 总量涨到 ${total} 字符（上限 12900），见 scripts/prompt-budget.mjs`)
+  // 2027-01-01 rc.21 M2：v2 §2.2.4 要求新增 `roundtable_tool_call`（统一调度）
+  // 与 `roundtable_tool_save`（AI 建工具入口）。两条 description 已压到必要限度，
+  // 总量从 12692 涨到 13790 —— 它们让“工具库”从摆设变成可调用能力，因此把上限
+  // 从 12900 调到 13900 留一点余量。再新增工具前仍必须先问：能否并进现有参数？
+  assert.ok(total <= 13_900, `工具 description 总量涨到 ${total} 字符（上限 13900），见 scripts/prompt-budget.mjs`)
 })
 
 test('charter 体积上限：它进入每一位专家的 persona', () => {

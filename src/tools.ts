@@ -69,6 +69,8 @@ import { adjudicationRefusal } from './authority.ts'
 import { buildDecisionBrief, renderDecisionBrief } from './decision-brief.ts'
 import { kbHasIndex, type PlanDecision, type PlanSessionService } from './plan-session.ts'
 import { defaultMeetingDefaults, meetingDefaultsFromAdvanced, sanitizeAdvancedSettings } from './preferences.ts'
+import { appendToolCallAudit, sanitizeToolId, toolAvailableInWorkspace, type ToolLibrary, type ToolManifest } from './tool-library.ts'
+import { buildToolsPrompt, type ToolPolicyRegistry } from './tool-policy.ts'
 
 /** Resolved plugin config consumed by the tools. */
 export interface ToolsConfig {
@@ -94,6 +96,12 @@ export interface ToolsConfig {
   plans?: PlanSessionService
   /** rc.21 M1：主要设置里的高级默认值（实时读取）。 */
   getAdvancedDefaults?: () => MeetingAdvancedSettings
+  /** rc.21 M2：工具库服务（manifest/脚本/运行/审批存储）。 */
+  toolLibrary?: ToolLibrary
+  /** rc.21 M2：会议参与者 → 可用工具集合的同步策略注册表。 */
+  toolPolicy?: ToolPolicyRegistry
+  /** rc.21 M2：工具库变更后刷新活跃会议策略（跨工作区）。 */
+  refreshToolPolicies?: () => Promise<void>
 }
 
 /** Resolved defaults for one meeting's settings card (R1). */
@@ -512,6 +520,114 @@ function planOutput(
   }
 }
 
+/** 工具 id 清单净化（去空、去重、保序）。 */
+function normalizeToolNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const name = item.trim()
+    if (name === '' || out.includes(name)) continue
+    out.push(name)
+  }
+  return out
+}
+
+interface ToolApprovalQuestionService {
+  ask(request: {
+    questions: {
+      id: string
+      question: string
+      detail?: string
+      header?: string
+      options?: { label: string; description?: string }[]
+    }[]
+    agent?: Agent
+    signal?: AbortSignal
+    timeoutMs?: number
+  }): Promise<{ answers?: AskUserQuestionAnswerItemLike[]; pending?: boolean }>
+}
+
+const TOOL_ALLOW_ONCE = '允许这一次'
+const TOOL_ALLOW_MEETING = '允许本场'
+const TOOL_ALLOW_ALWAYS = '始终允许该版本'
+
+/**
+ * 工具调用审批（M2）：read/network 首次（或版本变化后）询问一次，write/
+ * destructive 每次调用都询问；在线等 60 秒，超时/无审批服务/拒绝一律拒绝。
+ * 方向决策开关不参与这里（权限审批必须独立）。
+ */
+async function requireToolApproval(
+  ctx: Context,
+  caller: Agent,
+  signal: AbortSignal,
+  options: {
+    meetingId: string
+    manifest: ToolManifest
+    fingerprint: string
+    library: ToolLibrary
+  },
+): Promise<void> {
+  const { meetingId, manifest, fingerprint, library } = options
+  const highRisk = manifest.risk === 'write' || manifest.risk === 'destructive'
+  if (!highRisk) {
+    if (await library.isVersionApproved(manifest.id, fingerprint)) return
+    if (library.isAllowedForMeeting(meetingId, manifest.id, fingerprint)) return
+  }
+  const userQuestions = ctx.get('userQuestions') as ToolApprovalQuestionService | undefined
+  if (userQuestions === undefined || typeof userQuestions.ask !== 'function') {
+    throw new Error(`tool "${manifest.id}" requires user approval, but the userQuestions service is not mounted — denied`)
+  }
+  const questionId = randomUUID()
+  const choices = highRisk
+    ? [
+      { label: TOOL_ALLOW_ONCE, description: '只允许本次调用；下一次仍会询问' },
+      { label: '拒绝', description: '拒绝本次调用' },
+    ]
+    : [
+      { label: TOOL_ALLOW_MEETING, description: '本场会议内不再询问该工具的这个版本' },
+      { label: TOOL_ALLOW_ALWAYS, description: '以后所有会议都允许该工具的这个版本' },
+      { label: '拒绝', description: '拒绝本次调用' },
+    ]
+  const detail = `工具：${manifest.id}（${manifest.name}）\n风险：${manifest.risk}${highRisk ? '（每次调用都需要确认）' : ''}\n说明：${manifest.description}`
+  let answer: { answers?: AskUserQuestionAnswerItemLike[]; pending?: boolean } | undefined
+  try {
+    answer = await userQuestions.ask({
+      questions: [{
+        id: questionId,
+        question: `允许调用工具「${manifest.name}」吗？`,
+        detail,
+        header: '圆桌会议 · 工具调用审批',
+        options: choices,
+      }],
+      agent: caller,
+      signal,
+      timeoutMs: 60_000,
+    })
+  } catch (error: unknown) {
+    throw new Error(`tool approval failed: ${error instanceof Error ? error.message : String(error)} — denied`)
+  }
+  if (answer === undefined || answer.pending === true) {
+    throw new Error('tool approval timed out after 60s — denied')
+  }
+  const item = (answer.answers ?? []).find((candidate) => candidate.id === questionId)
+  const selected = Array.isArray(item?.selected) ? item.selected : []
+  if (highRisk) {
+    if (selected.includes(TOOL_ALLOW_ONCE)) return
+    throw new Error(`tool call "${manifest.id}" was denied by the user`)
+  }
+  if (selected.includes(TOOL_ALLOW_ALWAYS)) {
+    await library.approveVersion(manifest.id, fingerprint)
+    library.allowForMeeting(meetingId, manifest.id, fingerprint)
+    return
+  }
+  if (selected.includes(TOOL_ALLOW_MEETING)) {
+    library.allowForMeeting(meetingId, manifest.id, fingerprint)
+    return
+  }
+  throw new Error(`tool call "${manifest.id}" was denied by the user`)
+}
+
 /** Register every `roundtable_*` tool into the shared tools registry. */
 export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void {
   ctx.tools.register(defineTool({
@@ -589,6 +705,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
       const maxTokens = effective?.maxTokens ?? defaults.maxTokens
       const goal = effective?.goal ?? String(args.goal ?? '')
       const advanced = effective?.advanced ?? plannedAdvanced(config, args as Record<string, unknown>)
+      const toolManifests = await config.toolLibrary?.listManifests() ?? []
       // 锁顺序（全仓唯一一处嵌套锁，见 withCaptainMeetingLock 的注释）：
       //   captain 锁 → meeting 锁。
       // 别处一律只取一把；将来若确实需要嵌套，必须沿用这个方向，否则进程内
@@ -643,6 +760,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           }
           meeting.charter = buildCharter(meeting)
           await writeMeeting(stateRoot, meeting)
+          config.toolPolicy?.update(meeting, workspace, toolManifests)
           return {
             meeting_id: meeting.id,
             meeting_name: meeting.name,
@@ -655,6 +773,153 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           }
         },
       )
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'roundtable_tool_save',
+    description: 'Save or update an adapter tool in the RoundTable tool library (rc.21 M2). Use after analyzing an external interface: writes `<DSH_HOME>/roundtable/tools/<id>/manifest.json` + adapter script, validates the manifest, and marks the tool as draft. It does NOT run the adapter; the user reviews and verifies it under Settings → RoundTable → Tool library. First real call still needs user approval.',
+    parameters: {
+      manifest: { type: 'object', additionalProperties: true, required: true, description: '工具 manifest（id/name/description/command/parameters/risk/timeoutMs/env/workspaces）' },
+      script: { type: 'string', description: '适配器脚本正文（如 adapter.mjs）；省略则只更新 manifest。' },
+      scriptName: { type: 'string', description: '脚本相对路径；缺省从 command 的文件参数推断。' },
+      readme: { type: 'string', description: '可选 README 正文。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          tool_id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          status: { type: 'string', required: true },
+          message: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `Tool "${value.name}" (${value.tool_id}) saved as ${value.status}. ${value.message}`,
+      }],
+    },
+    async execute(args, exec) {
+      requireCaptain(exec)
+      if (config.toolLibrary === undefined) throw new Error('tool library service is unavailable in this composition')
+      const saved = await config.toolLibrary.save({
+        manifest: args.manifest,
+        ...(args.script === undefined ? {} : { script: String(args.script) }),
+        ...(args.scriptName === undefined ? {} : { scriptName: String(args.scriptName) }),
+        ...(args.readme === undefined ? {} : { readme: String(args.readme) }),
+      })
+      try {
+        await config.refreshToolPolicies?.()
+      } catch {
+        // 刷新活跃会议策略失败不影响“已保存”这个事实；下次 status/建会会再刷新。
+      }
+      return {
+        tool_id: saved.manifest.id,
+        name: saved.manifest.name,
+        status: saved.manifest.status,
+        message: 'Open Settings → RoundTable → Tool library to review and verify it.',
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'roundtable_tool_call',
+    description: 'Call a selected adapter tool in the current roundtable meeting (rc.21 M2). name = the tool id listed in this meeting\'s available tools; arguments = its parameter object. The tool runs as a subprocess with JSON stdin/stdout. The tool library must be enabled and the tool selected for you; first use, or write/destructive calls, ask the user for approval (60s timeout; denied on timeout).',
+    parameters: {
+      name: { type: 'string', required: true, description: '工具 id（本场可用工具列表里的 name）' },
+      arguments: { type: 'object', additionalProperties: true, description: '传给适配器的参数对象（可空）' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          tool: { type: 'string', required: true },
+          // 适配器可返回任意 JSON（字符串/对象/数组）；type:json 编译为无约束。
+          result: { type: 'json', required: true },
+        },
+      },
+      render: (_args, value) => {
+        let rendered: string
+        try {
+          rendered = JSON.stringify(value.result) ?? 'null'
+        } catch {
+          rendered = String(value.result)
+        }
+        if (rendered.length > 12_000) rendered = `${rendered.slice(0, 12_000)}…[truncated]`
+        return [{ type: 'text', text: `Tool "${value.tool}" returned: ${rendered}` }]
+      },
+    },
+    async execute(args, exec) {
+      const caller = requireCaptain(exec)
+      const workspace = workspaceOf(caller)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
+      const toolName = String(args.name ?? '').trim()
+      const toolArgs = args.arguments !== null && typeof args.arguments === 'object' && !Array.isArray(args.arguments)
+        ? args.arguments as Record<string, unknown>
+        : {}
+      if (toolName === '') throw new Error('tool name must not be empty')
+      const library = config.toolLibrary
+      if (library === undefined) throw new Error('tool library service is unavailable in this composition')
+      const meeting = await locateParticipantMeeting(stateRoot, caller.id)
+      const identity = participantIdentityOf(meeting, caller.id)
+      if (identity === undefined) throw new Error(`you are no longer a participant in meeting "${meeting.name}"`)
+      const startedAt = Date.now()
+      let ok = false
+      let errorText = ''
+      try {
+        const toolsConfig = meeting.advanced?.tools
+        if (toolsConfig?.enabled !== true) throw new Error('the tool library is disabled for this meeting')
+        const selected = normalizeToolNames(
+          identity.kind === 'captain'
+            ? toolsConfig.selectedIds
+            : (toolsConfig.perExpert?.[identity.name] ?? toolsConfig.selectedIds),
+        )
+        if (!selected.includes(toolName)) {
+          throw new Error(`tool "${toolName}" is not selected for ${identity.kind === 'captain' ? 'the captain' : `expert ${identity.name}`}`)
+        }
+        const detail = await library.get(toolName)
+        if (detail === undefined) throw new Error(`tool "${toolName}" not found in the tool library`)
+        if (detail.error !== undefined) throw new Error(detail.error)
+        const manifest = detail.manifest
+        if (!toolAvailableInWorkspace(manifest, workspace)) {
+          throw new Error(`tool "${toolName}" is not available in this workspace`)
+        }
+        const fingerprint = await library.fingerprint(toolName)
+        await requireToolApproval(ctx, caller, exec.signal, {
+          meetingId: meeting.id,
+          manifest,
+          fingerprint,
+          library,
+        })
+        const run = await library.run(toolName, toolArgs, {
+          meetingId: meeting.id,
+          agent: identity.kind === 'captain' ? CAPTAIN_KEY : identity.name,
+          workspace,
+          round: meeting.round,
+        }, exec.signal)
+        if (!run.ok) throw new Error(run.error ?? 'tool call failed')
+        ok = true
+        return { tool: toolName, result: (run.result ?? null) as JsonValue }
+      } catch (error: unknown) {
+        errorText = error instanceof Error ? error.message : String(error)
+        throw error
+      } finally {
+        try {
+          await appendToolCallAudit(stateRoot, meeting.id, {
+            ts: Date.now(),
+            by: identity.kind === 'captain' ? CAPTAIN_KEY : identity.name,
+            tool: toolName,
+            durationMs: Date.now() - startedAt,
+            ok,
+            ...(errorText === '' ? {} : { error: errorText }),
+          })
+        } catch {
+          // 审计写失败不能覆盖真实的工具结果/错误。
+        }
+      }
     },
   }))
 
@@ -899,6 +1164,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         throw new Error('you are not leading any meeting — call roundtable_create first')
       }
       const meetingId = located.id
+      const toolManifests = await config.toolLibrary?.listManifests() ?? []
       const created = await withCaptainLock(stateRoot, meetingId, captain.id, 'add nodes', async (fresh) => {
         const nodeKey = sanitizeKey(String(args.name ?? '').trim())
         if (nodeKey === '') throw new Error('node name must not be empty')
@@ -930,6 +1196,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
           joinedAt: Date.now(),
         }
         const limits = config.getExpertLimits?.() ?? { maxTokens: 0, maxOpinions: 0 }
+        const toolsPrompt = buildToolsPrompt(fresh, { isCaptain: false, nodeKey }, toolManifests, workspace)
         // R2：会议选中的 skill 清单随 persona 注入；direct 模式下专家需自行
         // 用 `skill` 工具加载，所以清单必须写进 persona（见 members.ts）。
         await spawnNode(ctx, {
@@ -938,6 +1205,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         } as MemberRuntimeConfig, fresh, node, captain, config.stateDir, exec.signal, limits, {
           names: fresh.skills ?? [],
           delivery: fresh.skillDelivery ?? config.getSkillDelivery?.() ?? 'relay',
+          ...(toolsPrompt === '' ? {} : { toolsPrompt }),
         })
         fresh.nodes.push(node)
         fresh.charter = buildCharter(fresh)
@@ -950,6 +1218,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         // 第 1 批：登记 childId → 会议位置，`subagent/end` 才能把这位专家的产出
         // 自动落盘（它即便没调 roundtable_speak，或中途中断，也不会全丢）。
         registerNodeChild(node.id, { stateRoot, meetingId })
+        config.toolPolicy?.update(fresh, workspace, toolManifests)
         return {
           node_name: node.key,
           node_id: node.id,
@@ -985,8 +1254,10 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
     },
     async execute(args, exec) {
       const captain = requireCaptain(exec)
-      const stateRoot = stateRootOf(workspaceOf(captain), config.stateDir)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
       const located = await locateCaptainMeeting(stateRoot, captain.id)
+      const toolManifests = await config.toolLibrary?.listManifests() ?? []
       const removed = await withCaptainLock(stateRoot, located.id, captain.id, 'remove nodes', async (fresh) => {
         const node = requireNode(fresh, String(args.name ?? ''))
         node.status = 'removed'
@@ -994,6 +1265,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         fresh.edges = fresh.edges.filter((edge) => edge.from !== node.key && edge.to !== node.key)
         fresh.charter = buildCharter(fresh)
         await writeMeeting(stateRoot, fresh)
+        config.toolPolicy?.update(fresh, workspace, toolManifests)
         return { node, removedEdges: before - fresh.edges.length }
       })
       if (removed.node.id !== '') interruptNode(ctx, captain, removed.node.id)
@@ -1538,12 +1810,17 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
     },
     async execute(args, exec) {
       const caller = requireCaptain(exec)
-      const stateRoot = stateRootOf(workspaceOf(caller), config.stateDir)
+      const workspace = workspaceOf(caller)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
       const located = await locateParticipantMeeting(stateRoot, caller.id)
       const { meeting, identity } = await withMeetingLock(
         meetingLockKey(stateRoot, located.id),
         () => requireFreshParticipant(stateRoot, located.id, caller.id),
       )
+      if (config.toolPolicy !== undefined) {
+        const manifests = await config.toolLibrary?.listManifests() ?? []
+        config.toolPolicy.update(meeting, workspace, manifests)
+      }
       const activity = await reconcileNodeLiveness(ctx, meeting.captainSessionId, meeting.nodes)
       const utterances = await readTranscript(stateRoot, meeting.id)
       const userActions = await readUserActions(stateRoot, meeting.id)
@@ -1770,7 +2047,8 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
     },
     async execute(_args, exec) {
       const captain = requireCaptain(exec)
-      const stateRoot = stateRootOf(workspaceOf(captain), config.stateDir)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
       const located = await locateCaptainMeeting(stateRoot, captain.id)
       return withCaptainLock(stateRoot, located.id, captain.id, 'clear user actions', async (fresh) => {
         return clearUserActions(stateRoot, fresh.id)
@@ -2197,7 +2475,8 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
     },
     async execute(_args, exec) {
       const captain = requireCaptain(exec)
-      const stateRoot = stateRootOf(workspaceOf(captain), config.stateDir)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config.stateDir)
       const located = await locateCaptainMeeting(stateRoot, captain.id)
       const nodes = await withCaptainLock(stateRoot, located.id, captain.id, 'close it', async (fresh) => {
         const roster = fresh.nodes.map((node) => ({ ...node }))
@@ -2206,6 +2485,7 @@ export function registerRoundTableTools(ctx: Context, config: ToolsConfig): void
         }
         fresh.status = 'ended'
         await writeMeeting(stateRoot, fresh)
+        config.toolPolicy?.remove(fresh.id, workspace)
         return roster
       }, { allowMuted: true })
       for (const node of nodes) {

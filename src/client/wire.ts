@@ -181,6 +181,39 @@ export interface WireFeedbackEntry {
   note?: string
 }
 
+export type WireToolRisk = 'read' | 'network' | 'write' | 'destructive'
+export type WireToolStatus = 'draft' | 'verified' | 'invalid'
+
+/** 工具库 manifest（与 host `ToolManifest` 同形）。 */
+export interface WireToolManifest {
+  schemaVersion: number
+  id: string
+  name: string
+  description: string
+  interfaceSummary?: string
+  source: string
+  command: string[]
+  parameters: Record<string, unknown>
+  risk: WireToolRisk
+  timeoutMs: number
+  env?: string[]
+  workspaces?: string[]
+  status: WireToolStatus
+  lastVerifiedAt: number
+  lastError?: string
+}
+
+/** 工具库详情（设置页编辑用）。 */
+export interface WireToolDetail {
+  manifest: WireToolManifest
+  dir: string
+  scriptName: string
+  script: string
+  readme: string
+  rawManifest?: string
+  error?: string
+}
+
 /** 待确认设置卡里的专家（只读展示用）。 */
 export interface WireDraftExpert {
   key: string
@@ -401,6 +434,8 @@ export interface RoundTablePrefs {
   setupEntryEnabled?: boolean
   /** M1：高级设置的全局默认值（设置页暂不改写，保存时由服务端保留）。 */
   meetingDefaults?: WireMeetingDefaults
+  /** M2：工具库“默认带入会议”的工具 id 集合。 */
+  toolDefaults?: string[]
   /** B3：用户自建角色预设（全局；不预置内置角色）。 */
   rolePresets: WireRolePreset[]
   /** B3+：用户自建阵容预设（全局；不预置内置阵容）。 */

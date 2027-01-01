@@ -94,6 +94,8 @@ export interface RoundTablePreferences {
   readonly setupEntryEnabled: boolean
   /** M1：高级设置的全局默认值（单场卡可覆盖；保存为默认时写回这里）。 */
   readonly meetingDefaults: MeetingDefaults
+  /** M2：工具库里标记“默认带入会议”的工具 id 集合（单场卡可再改）。 */
+  readonly toolDefaults: string[]
   /** B3：用户自建角色预设（全局偏好；不预置任何内置角色）。 */
   readonly rolePresets: RolePreset[]
   /** B3+：用户自建阵容预设（一次套用多位专家；同样不预置）。 */
@@ -144,6 +146,7 @@ export function defaultPreferences(defaultMode: RoundTablePreferences['defaultMo
     conversationTabEnabled: true,
     setupEntryEnabled: true,
     meetingDefaults: defaultMeetingDefaults(),
+    toolDefaults: [],
     rolePresets: [],
     squads: [],
   }
@@ -322,7 +325,11 @@ export function meetingAdvancedFromPreferences(prefs: RoundTablePreferences): Me
   }
   return sanitizeAdvancedSettings({
     ...base,
-    tools: { ...base.tools, perExpert: {} },
+    tools: {
+      ...base.tools,
+      selectedIds: Array.isArray(prefs.toolDefaults) ? [...prefs.toolDefaults] : [...base.tools.selectedIds],
+      perExpert: {},
+    },
     prompts: { ...base.prompts, perExpert: {} },
   }, base)
 }
@@ -523,6 +530,7 @@ export function normalizePreferences(layer: unknown, base: RoundTablePreferences
     conversationTabEnabled: pick('conversationTabEnabled', base.conversationTabEnabled, asBoolean),
     setupEntryEnabled: pick('setupEntryEnabled', base.setupEntryEnabled, asBoolean),
     meetingDefaults,
+    toolDefaults: pick('toolDefaults', base.toolDefaults, (value) => Array.isArray(value) ? sanitizeStringList(value, 'id') : undefined),
     rolePresets: pick('rolePresets', base.rolePresets, sanitizeRolePresets),
     squads: pick('squads', base.squads, sanitizeSquads),
   }

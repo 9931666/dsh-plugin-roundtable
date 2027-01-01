@@ -370,6 +370,103 @@
   color: var(--rt-fg-2);
 }
 
+.toolPickList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.toolPickRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--rt-border);
+  border-radius: 7px;
+  background: var(--rt-bg-layer);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.toolPickName {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.toolPickName code {
+  color: var(--rt-fg-2);
+  font-size: 10.5px;
+}
+
+.toolRisk {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--rt-bg-soft);
+  color: var(--rt-fg-2);
+  font-size: 10px;
+}
+
+.toolRisk[data-risk="write"],
+.toolRisk[data-risk="destructive"] {
+  color: var(--rt-warn);
+}
+
+.toolRisk[data-risk="destructive"] {
+  color: var(--rt-error);
+}
+
+.toolPickDesc {
+  flex-basis: 100%;
+  color: var(--rt-fg-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.perExpert {
+  margin-top: 8px;
+}
+
+.perExpert summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.perExpertRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 0;
+  border-top: 1px solid var(--rt-border);
+  font-size: 11.5px;
+}
+
+.switchRowSmall {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 110px;
+  cursor: pointer;
+}
+
+.perExpertTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perExpertToolOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+
 .metaBlock {
   margin-bottom: 14px;
 }

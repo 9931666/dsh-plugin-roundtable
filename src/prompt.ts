@@ -63,6 +63,8 @@ export interface NodeSkillContext {
   delivery?: SkillDelivery
   /** host 是否真的注册了 `skill` 工具（未注册时不得让专家去调它）。 */
   skillToolAvailable?: boolean
+  /** M2：本场该专家可用的适配器工具清单（空 = 不注入，不增加 token）。 */
+  toolsPrompt?: string
 }
 
 /**
@@ -119,6 +121,7 @@ export function nodePersona(
     ? ` 每轮最多 ${limits.maxOpinions} 条意见，宁缺毋滥。`
     : ''
   const focus = expertFocusSection(node)
+  const tools = (skill.toolsPrompt ?? '').trim()
   return `${meeting.charter}
 
 你是会议"${meeting.name}"中的专家节点 ${node.key}${node.role !== undefined && node.role !== '' ? `，角色：${node.role}` : ''}。
@@ -128,7 +131,7 @@ export function nodePersona(
 2. 按总纲第三节的格式发言，并采用报告信封 ${REPORT_ENVELOPE}：结论 ≤3 条，其余内容一律省略（[核心产出] 即网关抓取的段落）。
 3. 主持人转来的引用不足以判断时，自己读 ${stateDir}/${meeting.id}/transcript.jsonl 取原文（只读，严禁直接修改；一切状态变更走 roundtable_* 工具）。重要结论写 [证据]（文件:行号 / 可复现步骤 / 论证链）、[假设]、[反证]；没有证据就说没有。你的思考过程自述不等于证据。
 4. 你是专家不是主持人：不创建/移除节点、不修改连线、不发起人类决策、不结束会议。
-${skillSection(meeting, skill)}
+${skillSection(meeting, skill)}${tools === '' ? '' : `\n${tools}`}
 ${focus === '' ? '' : `${focus}\n`}${modeRule}
 
 回答限制（省 token，务必遵守）：

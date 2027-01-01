@@ -55,6 +55,10 @@ export const ENDPOINTS: readonly EndpointSpec[] = [
   { endpoint: 'roundtable/plan.ping', kind: 'global', requireActive: false, purpose: 'Web 设置卡心跳' },
   { endpoint: 'roundtable/plan.pending', kind: 'global', requireActive: false, purpose: '读取待确认/最近确认的会议设置草案' },
   { endpoint: 'roundtable/plan.answer', kind: 'global', requireActive: false, purpose: '提交设置卡的确认/修改/取消' },
+  { endpoint: 'roundtable/tools.list', kind: 'global', requireActive: false, purpose: '列出工具库（manifest + 脚本详情）' },
+  { endpoint: 'roundtable/tools.save', kind: 'global', requireActive: false, purpose: '保存/更新工具库条目（manifest + 脚本）' },
+  { endpoint: 'roundtable/tools.delete', kind: 'global', requireActive: false, purpose: '删除工具库条目' },
+  { endpoint: 'roundtable/tools.verify', kind: 'global', requireActive: false, purpose: '运行适配器验证工具（需 confirm）' },
 
   // ---- 会议写入（必须 active） ----
   { endpoint: 'roundtable/edge.add', kind: 'meeting-write', requireActive: true, purpose: '加连线' },

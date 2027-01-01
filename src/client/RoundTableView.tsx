@@ -25,6 +25,7 @@ import { hasReasoning, parseSpeech } from './speech.ts'
 import { BRAND_LOGOS } from './brand-logos.generated.ts'
 import { InlineIcon } from './icons.tsx'
 import { MeetingDeleteButton } from './MeetingDeleteButton.tsx'
+import { ToolLibraryDialog } from './ToolLibrarySettings.tsx'
 import styles from './RoundTableView.module.css'
 
 export interface RoundTableViewInjected {
@@ -362,6 +363,7 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
   const [kbListing, setKbListing] = useState<WireKbListing | null>(null)
   const [kbContentChanged, setKbContentChanged] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [toolLibraryOpen, setToolLibraryOpen] = useState(false)
   /** 当前展开了「思考路径」的那条发言 id（同时只展开一条，避免右栏被撑爆）。 */
   const [expandedSpeech, setExpandedSpeech] = useState<string | undefined>(undefined)
   // C2 驳回必填理由：当前正在填写驳回理由的观点 id（null = 无进行中的驳回输入）。
@@ -1830,7 +1832,29 @@ export function RoundTableView(props: RoundTableViewProps): React.JSX.Element {
             <div className={styles.panelEmpty}>{translate('filesEmpty')}</div>
           </div>
         </section>
+
+        <section className={styles.panel} data-rt-panel="tools">
+          <div className={styles.panelTitleRow}>
+            <span className={styles.panelTitle}>{translate('toolsTitle')}</span>
+            <button
+              type="button"
+              className={styles.panelAdd}
+              aria-label={translate('toolsOpen')}
+              title={translate('toolsOpen')}
+              onClick={() => setToolLibraryOpen(true)}
+            >
+              ›
+            </button>
+          </div>
+          <div className={styles.panelBody}>
+            <div className={styles.panelEmpty}>{translate('toolsQuickHint')}</div>
+          </div>
+        </section>
       </aside>
+
+      {toolLibraryOpen ? (
+        <ToolLibraryDialog rpc={rpc} t={translate} onClose={() => setToolLibraryOpen(false)} />
+      ) : null}
 
       {kbOpen ? (
         <div className={styles.manageOverlay} onClick={closeKb}>
