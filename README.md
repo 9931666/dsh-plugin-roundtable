@@ -5,14 +5,14 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
-<img src="https://img.shields.io/badge/version-v1.0.0--rc.21-blue" alt="v1.0.0-rc.21">
+<img src="https://img.shields.io/badge/version-v1.0.0--rc.22-blue" alt="v1.0.0-rc.22">
   <img src="https://img.shields.io/badge/host-0.4.0--rc.2-202724" alt="Harness 0.4.0-rc.2">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
 
 **English** | [中文](README.zh.md)
 
-> **Maintaining or continuing this project?** Start with [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) and [AGENTS.md](AGENTS.md). Release notes: [release-notes/v1.0.0-rc.21.md](release-notes/v1.0.0-rc.21.md).
+> **Maintaining or continuing this project?** Start with [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) and [AGENTS.md](AGENTS.md). Release notes: [release-notes/v1.0.0-rc.22.md](release-notes/v1.0.0-rc.22.md).
 
 <!-- Hero image placeholder: put a screenshot of the "RoundTable" tab into docs/screenshot.png and enable the line below -->
 <!-- <p align="center"><img src="docs/screenshot.png" alt="RoundTable topology" width="720"></p> -->
@@ -20,6 +20,17 @@
 ## In one sentence
 
 > You only bring the topic. DeepSeek becomes the captain: it brings up a ring of expert nodes on the topology canvas, organizes collaboration with directed edges, merges everything through an aggregation gateway, and hands the decision back to you when there is a real disagreement.
+
+## What's new in v1.0.0-rc.22
+
+rc.22 is a stabilization and polish release on the same **DeepSeek Harness 0.4.0-rc.2** baseline:
+
+- **Settings save fixes**: task-routing rules now persist immediately when added, edited, toggled or deleted (previously the rule form's "Save rule" only changed local state until the page-level Save was clicked). Role presets, routing rules and squads now share one serialized preferences write queue; the page-level Save reads the latest ref so it cannot overwrite a just-saved immediate change.
+- **Meeting settings panel**: the sidebar `Meeting settings` panel embeds the full roundtable settings section (same `RoundTableSettings` component as the settings page) in a wide layout; the entry switch is named "Show Meeting settings in the sidebar" and keeps the existing `setupEntryEnabled` preference key.
+- **UI slot safety**: `main`, `sidebar.panellist`, `conversation.view`, `settings.section` and `shell.overlay` registrations probe occupancy first, fall back to a `-2`/`-3` suffix and isolate per-seat failures, so a slot collision cannot take down the whole client plugin.
+- **Icons**: the package keeps the colorful GPT-generated roundtable artwork as `icon.png`; the sidebar meeting entry uses a six-ball ring mark (`RoundTableSidebarIcon`, `currentColor`).
+
+The rc.21 feature set below is unchanged:
 
 ## What's new in v1.0.0-rc.21
 
@@ -147,7 +158,7 @@ Not included in this release: topology-canvas work-route enhancements (deferred)
 > [!NOTE]
 > Requires [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (**0.4.0-rc.2+**) to be installed.
 >
-> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.21`, host baseline `0.4.0-rc.2`.
+> The authoritative version coordinates live in `package.json`: plugin `1.0.0-rc.22`, host baseline `0.4.0-rc.2`.
 > The last **breaking** host changes:
 > - `0.2.0-rc.2`: `settings` was refactored into `SettingsForms` (plugins can no longer register their own config namespace → preferences became self-managed; `MessageSourceMap` dropped the catch-all `plugin` kind → this plugin declares its own `roundtable` kind).
 > - `0.2.1`: the subagent contract `startContinuable` became `startActivation` (persona folded into the first prompt).
@@ -166,7 +177,7 @@ After installing, **restart DSH** (close the window → start again) → refresh
 > `y9931666`, while the `@huanlin` scope belongs to **another user** (who also publishes DSH plugins).
 > Any install command for `@huanlin/dsh-plugin-roundtable` in historical release notes is unusable.
 >
-> **This release is a prerelease (`1.0.0-rc.21`), so install it with `@next`.** npm does not move the `latest`
+> **This release is a prerelease (`1.0.0-rc.22`), so install it with `@next`.** npm does not move the `latest`
 > tag for versions with a prerelease suffix, so `dsh plugin add @y9931666/dsh-plugin-roundtable` may fetch an old
 > version or fail with "not found"; `@next` is the stable entry point for this plugin's prereleases. Only after a
 > stable release can `@next` be omitted.

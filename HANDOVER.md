@@ -2,18 +2,18 @@
 
 > **给下一个对话/接手者的入口**：先读 [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md)（权威现状 / 文件地图 / 命令 / 红线）与仓库根 [AGENTS.md](AGENTS.md)；本文件保留历史演进与坑位记录，带版本号的小节是历史存档。
 >
-> 最后更新：2027-01-01 · 插件版本 `1.0.0-rc.21` · 宿主基线 `DeepSeek Harness 0.4.0-rc.2`
+> 最后更新：2027-01-01 · 插件版本 `1.0.0-rc.22` · 宿主基线 `DeepSeek Harness 0.4.0-rc.2`
 > 源码目录：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`（origin: `github.com/9931666/dsh-plugin-roundtable`）
 
 ---
 
-## 0. 一句话现状（2027-01-01，rc.21）
+## 0. 一句话现状（2027-01-01，rc.22）
 
-- 当前版本 **`1.0.0-rc.21`**，宿主基线 **`DeepSeek Harness 0.4.0-rc.2`**；v2 升级计划（M1–M7）已全部完成，另追加左侧会议设置面板内复用圆桌设置、槽位冲突防护、彩色包图标与六球侧栏图标，功能与门禁全绿。
+- 当前版本 **`1.0.0-rc.22`**，宿主基线 **`DeepSeek Harness 0.4.0-rc.2`**；在 rc.21（v2 计划 M1–M7）之上完成保存链路修复与界面打磨：任务分配偏好规则即时保存、角色/路由/阵容统一串行写入、底部保存使用最新 ref、左侧会议设置面板复用全部圆桌设置、槽位冲突防护、彩色包图标与六球侧栏图标，功能与门禁全绿。
 - 验证：双端 `tsc --noEmit` 通过；**368/368** 测试（Windows 沙箱下工具库子进程测试需完整权限，否则 `spawn EPERM`）；生产构建（`lib/index.js` + `lib/client.js` + 声明文件）；compatibility **45/45**；`verify-package --strict` **22/22**；本地 `npm pack` 已生成。
-- git：rc.20 基线 `d440d30` → M1 `656e021` → M2 `943bfc3` → M3 `86fcaf2` → M4 `012f885` → M5 `ed45822` → M6 `e1b0faf` → M7 `2112939` → 追加 UI/图标提交（以 `git log` 为准）；tag `v1.0.0-rc.21` 指向 rc.21 最终提交。
+- git：rc.20 基线 `d440d30` → M1 `656e021` → M2 `943bfc3` → M3 `86fcaf2` → M4 `012f885` → M5 `ed45822` → M6 `e1b0faf` → M7 `2112939` → 追加 UI/图标/保存修复提交（以 `git log` 为准）；tag `v1.0.0-rc.22` 指向 rc.22 最终提交。
 - 发布状态：**未 push、未 npm publish**（按用户要求由用户自行推送/发布）；本地 tag 已打。
-- 权威细节：`docs/SPECIAL-POINTERS.md`、`roundtable-upgrade-plan-v2.md`、`release-notes/v1.0.0-rc.21.md`、`docs/TOOL-ADAPTER-SPEC.md`、`docs/KB-INDEX-TEMPLATE.md`。
+- 权威细节：`docs/SPECIAL-POINTERS.md`、`roundtable-upgrade-plan-v2.md`、`release-notes/v1.0.0-rc.22.md`、`docs/TOOL-ADAPTER-SPEC.md`、`docs/KB-INDEX-TEMPLATE.md`。
 
 > ⚠️ **历史存档说明**：从 §0.3 到 §0.6 及更早的内容写于 rc.16–rc.19 / 宿主 0.3.0-rc.4 时代，其中旧版本号、旧路径和“尚未发布”等表述都不再是现状；需要历史决策与坑位时再读。当前入口以本节与 SPECIAL-POINTERS 为准。
 

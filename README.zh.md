@@ -1,6 +1,6 @@
 [English](README.md) | **中文**
 
-> **维护 / 继续开发先看：** [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) 与 [AGENTS.md](AGENTS.md)。本版发布说明：[release-notes/v1.0.0-rc.21.md](release-notes/v1.0.0-rc.21.md)。
+> **维护 / 继续开发先看：** [docs/SPECIAL-POINTERS.md](docs/SPECIAL-POINTERS.md) 与 [AGENTS.md](AGENTS.md)。本版发布说明：[release-notes/v1.0.0-rc.22.md](release-notes/v1.0.0-rc.22.md)。
 
 <p align="center">
   <h1 align="center">dsh-plugin-roundtable 圆桌会议</h1>
@@ -9,7 +9,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness 插件">
-<img src="https://img.shields.io/badge/version-v1.0.0--rc.21-blue" alt="v1.0.0-rc.21">
+<img src="https://img.shields.io/badge/version-v1.0.0--rc.22-blue" alt="v1.0.0-rc.22">
   <img src="https://img.shields.io/badge/host-0.4.0--rc.2-202724" alt="Harness 0.4.0-rc.2">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license">
 </p>
@@ -20,6 +20,17 @@
 ## 一句话
 
 > 你只负责抛出议题。DeepSeek 成为主持人，在拓扑图上拉起一圈专家节点，用带箭头的连线组织协作，经过汇聚网关汇总，遇到分歧时把决策权交还给你。
+
+## v1.0.0-rc.22 新特性
+
+rc.22 是在同一 **DeepSeek Harness 0.4.0-rc.2** 基线上的稳定性与打磨版本：
+
+- **设置保存修复**：任务分配偏好的规则新增、编辑、启停、删除后立即保存（之前规则表单的「保存规则」只改本地状态，必须再点页面底部保存）；角色预设、路由规则、阵容预设统一走串行偏好写入队列，底部「保存设置」读取最新 ref，避免互相覆盖。
+- **会议设置面板整合**：左侧「会议设置」面板底部复用设置页的全部圆桌设置区（同一个 `RoundTableSettings` 组件），宽版铺满；入口开关改名为「在左侧显示「会议设置」」，沿用 `setupEntryEnabled` 偏好键。
+- **UI 槽位冲突防护**：`main`、`sidebar.panellist`、`conversation.view`、`settings.section`、`shell.overlay` 注册前探测占用，冲突时成对加 `-2`/`-3` 后缀，单席位失败隔离，避免撞位导致整个客户端插件启用失败。
+- **图标**：包图标保留 GPT 生成的彩色围桌图 `icon.png`；左侧「圆桌会议」入口使用六个实心圆球围成的圆（`RoundTableSidebarIcon`，`currentColor`）。
+
+下面的 rc.21 功能列表保持不变：
 
 ## v1.0.0-rc.21 新特性
 
@@ -165,7 +176,7 @@ rc.21 在同一 **DeepSeek Harness 0.4.0-rc.2** 基线上完成一次大版本�
 > [!NOTE]
 > 需要已安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（**0.4.0-rc.2+**）。
 >
-> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.21`、宿主基线 `0.4.0-rc.2`。
+> 版本坐标以 `package.json` 为准：插件 `1.0.0-rc.22`、宿主基线 `0.4.0-rc.2`。
 > 上一个**破坏兼容**的宿主变更：
 > - `0.2.0-rc.2`：`settings` 重构为 `SettingsForms`，插件不再能注册自己的配置命名空间 → 偏好改为自管；`MessageSourceMap` 移除 catch-all 的 `plugin` kind → 本插件自声明 `roundtable` kind。
 > - `0.2.1`：子代理契约从 `startContinuable` 换成 `startActivation`。
@@ -184,7 +195,7 @@ dsh plugin --profile web add @y9931666/dsh-plugin-roundtable@next
 > `y9931666`，而 `@huanlin` 这个 scope 属于**另一个用户**（他也在发 DSH 插件）。
 > 历史 release-notes 里 `@huanlin/dsh-plugin-roundtable` 的安装命令一律不可用。
 >
-> **这一版是预发布（`1.0.0-rc.21`），所以装的时候要带 `@next`。** npm 对带预发布后缀的
+> **这一版是预发布（`1.0.0-rc.22`），所以装的时候要带 `@next`。** npm 对带预发布后缀的
 > 版本不会更新 `latest` 标签，`dsh plugin add @y9931666/dsh-plugin-roundtable` 可能拿到旧版
 > 或报找不到；`@next` 就是本插件预发布版的固定入口。稳定版发布后才可以省掉 `@next`。
 

@@ -1,9 +1,9 @@
 # 圆桌会议插件 · 特殊指向文档（给下一轮 AI）
 
 > **最后更新**：2027-01-01
-> **适用**：当前工作副本 **`1.0.0-rc.21`**（宿主 `DeepSeek Harness 0.4.0-rc.2`）。v2 升级计划 M1–M7 已全部完成。
+> **适用**：当前工作副本 **`1.0.0-rc.22`**（宿主 `DeepSeek Harness 0.4.0-rc.2`）。v2 升级计划 M1–M7 已全部完成；rc.22 是保存链路修复与界面打磨版。
 > **用法**：**先读本文件；需要设计背景时再按功能查升级计划 v2；只在需要时打开具体源码。不要整仓通读。**
-> **进度**：rc.21 的 **M1–M7 全部完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格；M5：`routingPreferences` 偏好/设置页规则 UI、单场开关门控的主持人动态提示段、`roundtable_route_expert`；M6：`roundtable_kb_read` 限额/审批/持久化 + 索引检测/模板/`AI-INDEX.md` 草稿与设置卡/知识库面板提醒；M7：SPECIAL-POINTERS/AGENTS/README/HANDOVER/发布说明、版本统一升 `rc.21`、构建/npm 包/tag）。本版发布说明见 `release-notes/v1.0.0-rc.21.md`。
+> **进度**：rc.21 的 **M1–M7 全部完成**（M1：待确认草案/三栏设置卡/浮层/`plan_id`/schema v3/评审不再自动弹；M2：工具库/子进程协议/guard/审批/审计/工具选择 UI；M3：方向决策开关/`scope` 区分/硬拦截/提示词；M4：官方/用户提示词资产、选择器/预览、合成与冻结、回答格式、红队风格；M5：`routingPreferences` 偏好/设置页规则 UI、单场开关门控的主持人动态提示段、`roundtable_route_expert`；M6：`roundtable_kb_read` 限额/审批/持久化 + 索引检测/模板/`AI-INDEX.md` 草稿与设置卡/知识库面板提醒；M7：SPECIAL-POINTERS/AGENTS/README/HANDOVER/发布说明、版本统一升 `rc.21`、构建/npm 包/tag）。**rc.22** 在 rc.21 之上修复保存链路并打磨 UI。本版发布说明见 `release-notes/v1.0.0-rc.22.md`。
 
 ---
 
@@ -11,12 +11,12 @@
 
 - **源码目录**：`F:\AI\DSH\1changyong\maintenance\dsh-plugin-roundtable-main`
 - **本机 profile**：`F:\AI\.DSH\home\profiles\web`；其 `node_modules\@y9931666\dsh-plugin-roundtable` 是指向上述源码目录的 junction。
-- **当前版本号**：**`1.0.0-rc.21`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**368/368 测试通过**；本地构建、compatibility 45/45、verify-package --strict 22/22、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）；面板内设置宽版铺满，UI 槽位注册加冲突隔离（占用时成对换后缀、单席位失败不拖垮 `apply`）。修复：任务分配偏好的规则新增/编辑/启停/删除改为即时保存（之前只点「保存规则」不落库，必须再点页面底部保存）；保存链路审计把阵容预设也改走串行偏好队列、底部保存改用 ref 最新值，避免互相覆盖。
+- **当前版本号**：**`1.0.0-rc.22`**（`package.json` 与 `src/version.ts` 同步）；宿主基线 `0.4.0-rc.2`；**368/368 测试通过**；本地构建、compatibility 45/45、verify-package --strict 22/22、本地 npm 包已就绪。2027-01-01 追加 UI：左侧「会议设置」面板底部复用圆桌基础设置（与设置页同一 `RoundTableSettings`），设置页入口开关改名为「在左侧显示「会议设置」」（沿用 `setupEntryEnabled`）；面板内设置宽版铺满，UI 槽位注册加冲突隔离（占用时成对换后缀、单席位失败不拖垮 `apply`）。修复：任务分配偏好的规则新增/编辑/启停/删除改为即时保存（之前只点「保存规则」不落库，必须再点页面底部保存）；保存链路审计把阵容预设也改走串行偏好队列、底部保存改用 ref 最新值，避免互相覆盖。
 - **插件图标**：仓库根 `icon.png` 保留用户原 GPT 生成的彩色围桌图（512×512 透明 PNG，158 KB，≤256 KiB）；`package.json` 的 `icon`、`exports["./icon"]`、`files` 均已登记。**左侧导航「圆桌会议」入口**的图标在 `src/client/icons.tsx` 的 `RoundTableSidebarIcon`：六个实心圆球等距围成一圈（16×16 网格，圆心半径 5、球半径 1.9，`currentColor` 跟随主题），与包图标分开维护；「会议设置」入口仍用滑杆图标。**注意**：插件管理器在进程内缓存包元数据/图标，外部修改 `package.json`/图标后，页面上的「刷新」不会重读——需重启 DSH（或完成一次插件管理操作）后再刷新插件页。
-- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 `656e021`；M2 `943bfc3`；M3 `86fcaf2`；M4 `012f885`；M5 `ed45822`；M6 `e1b0faf`；M7 已完成并包含在本轮本地提交中，本地 tag `v1.0.0-rc.21`（以 `git log`/`git tag` 为准）。**未 push、未 npm publish**。
+- **git**：源码目录已 `git init`，rc.20 基线提交为 `d440d30`；M1 `656e021`；M2 `943bfc3`；M3 `86fcaf2`；M4 `012f885`；M5 `ed45822`；M6 `e1b0faf`；M7 `2112939`；rc.21 后续 UI/保存修复提交（以 `git log` 为准）；本地 tag `v1.0.0-rc.22`（以 `git log`/`git tag` 为准）。**未 push、未 npm publish**。
 - **升级计划（已完成记录）**：`F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`。v2 是 rc.21 的权威设计记录；旧计划 `F:\AI\DSH\TreeRouteKB\xing\roundtable-upgrade-plan.md` 只作历史参考。
 - **旧计划已过时**：它写的是 rc.19 / 宿主 0.3.0-rc.4，且“落款”列表自相矛盾；不要按旧计划判断当前版本或已定事项。
-- **HANDOVER.md**：顶部已刷新到 rc.21 并指向本文件；§0.3 起是 rc.16–rc.19 历史存档，只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以本文件、`package.json`、`src/version.ts` 为准。
+- **HANDOVER.md**：顶部已刷新到 rc.22 并指向本文件；§0.3 起是 rc.16–rc.19 历史存档，只可参考其中的不变量、锁顺序、账本铁律、环境坑，版本号/文件状态以本文件、`package.json`、`src/version.ts` 为准。
 - **工作目录改名已完成**：原 `...\1changyong\维护` → `...\1changyong\maintenance`；profile junction、`package.json`、`pnpm-lock.yaml` 已改指向新路径。
   - 旧中文路径 `...\1changyong\维护` 可能被后台进程反复重建为**空目录壳**（无文件），不是源码，也不要从那里读文件；真实内容只在 `maintenance` 下。
 - 用户之前明确要求：**直接改当前目录**、**只保证当前宿主 0.4.0-rc.2**、**版本升到 rc.21**、**本地可用后准备 git 和 npm 交付物，由用户自己推送/发布**。不要 push，不要 npm publish。
@@ -30,7 +30,7 @@
 1. 读本文件（你正在读）；需要设计背景时再读 `F:\AI\DSH\1changyong\maintenance\roundtable-upgrade-plan-v2.md`（rc.21 已完成的设计记录，按里程碑章节查即可）。
 2. 根据当前任务定位到下面 §2 的少量文件；**先用 grep 找标识符，再读对应片段**。
 3. 改代码前确认用户意图；每次改完按 §5 跑 typecheck → 测试 → 构建 → compatibility → verify-package，并同步本文件。
-4. 交付状态：版本已升 `1.0.0-rc.21`；本地 commit/tag 与 npm 包已就绪；**不要 push、不要 npm publish**，除非用户明确要求。
+4. 交付状态：版本已升 `1.0.0-rc.22`；本地 commit/tag 与 npm 包已就绪；**不要 push、不要 npm publish**，除非用户明确要求。
 
 ### 1.2 不要默认通读的东西
 
@@ -228,9 +228,9 @@ npm pack
 
 ---
 
-## 7. rc.21 交付状态（已完成）——开始前必须知道
+## 7. rc.22 交付状态（已完成）——开始前必须知道
 
-> **进度更新（2027-01-01）**：M1–M7 全部完成；最终验证：双端 typecheck、**368/368** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 22/22。版本 `1.0.0-rc.21`，本地 commit `feat: rc.21 M7 docs and release` 与 tag `v1.0.0-rc.21` 已准备；**未 push、未 npm publish**。
+> **进度更新（2027-01-01）**：rc.21 的 M1–M7 全部完成；rc.22 完成保存链路修复与界面打磨。最终验证：双端 typecheck、**368/368** 测试（完整权限下；Windows 沙箱内工具库子进程测试会 `spawn EPERM`）、构建（`lib/index.js` + `lib/client.js` + 声明）、compatibility 45/45、verify-package --strict 22/22。版本 `1.0.0-rc.22`，本地 commit 与 tag `v1.0.0-rc.22` 已准备；**未 push、未 npm publish**。
 >
 > **2027-01-01 追加 UI**：左侧「会议设置」面板底部复用设置页 `RoundTableSettings` 的全部设置分组（默认模式/预算、入口、面板、工具库、提示词、路由偏好、角色预设、阵容、反馈、保存设置）；设置页入口开关文案改为「在左侧显示「会议设置」」，偏好键仍为 `setupEntryEnabled`，关掉后侧边栏入口与面板一起消失。左侧面板与设置页共用同一实现和保存逻辑，改完点「保存设置」即生效；客户端改动构建后刷新页面即可。
 >
@@ -240,7 +240,7 @@ npm pack
 - **范围**：提升 1（三栏卡 + 评审不自动弹）、2（工具库，自定义 / 对接适配器，**不接 MCP**）、3（方向开关）、5（提示词/回答格式）、6（路由偏好）、7（KB 读取限额，A+B 软约束）、8（仅红队风格，**不做蓝队、不做专家四分类**，保留角色预设/阵容预设）、9（KB 索引提醒）、11（特殊指向文档）。
 - **不做**：提升 4 拓扑增强（下周单独做）、提升 10 界面细化（后续）、MCP、蓝队、专家四分类。
 - **实现顺序**（v2 §5）：M1 三栏卡基础 → M2 工具库 → M3 方向开关 → M4 提示词+红队 → M5 路由 → M6 KB 限额+提醒 → M7 文档/发布。
-- **版本/交付**：已升 `1.0.0-rc.21`；本地提交链 rc.20 基线 → M1…M6 → M7，tag `v1.0.0-rc.21`；本地 `npm pack` 已生成 tarball（`*.tgz` 被 `.gitignore` 忽略，不提交）。**不推送、不发布**；用户自行执行 push/tag push/npm publish（预发布用 `--tag next`）。用户之前明确：“做完之后你发我代码，我自己推送。”
+- **版本/交付**：已升 `1.0.0-rc.22`；本地提交链 rc.20 基线 → M1…M6 → M7 → rc.22 修复/打磨提交，tag `v1.0.0-rc.22`；本地 `npm pack` 已生成 tarball（`*.tgz` 被 `.gitignore` 忽略，不提交）。**不推送、不发布**；用户自行执行 push/tag push/npm publish（预发布用 `--tag next`）。用户之前明确：“做完之后你发我代码，我自己推送。”
 - **用户已拍板、不要重复问**：
   - 直接改当前目录；只保证当前宿主 0.4.0-rc.2；本地可用 + 准备 git/npm 材料。
   - 三栏卡：左栏基础参数可改 + 高级开关；中栏只读；右栏目标只读；单场默认 + “保存为默认”。
